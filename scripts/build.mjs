@@ -5,7 +5,6 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync, st
 import { createHash } from 'node:crypto';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PAD_SVG } from '../src/js/pad2d.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src'), OUT = join(ROOT, 'dist');
@@ -44,7 +43,7 @@ for (const lang of LANGS) for (const page of PAGES) {
   const pairs = s => s.split('|').reduce((a, x, i) => (i % 2 ? a[a.length - 1].push(x) : a.push([x]), a), []);
   const other = LANGS.filter(l => l !== lang);
   const special = {
-    LANG: lang, BASE, SITE, STATS, REPO, STARS: stars, PAD: PAD_SVG,
+    LANG: lang, BASE, SITE, STATS, REPO, STARS: stars,
     HOME: url(lang, 'home'), CANONICAL: url(lang, page),
     ALTERNATES: [...LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${url(l, page)}">`), `<link rel="alternate" hreflang="x-default" href="${url(LANGS[0], page)}">`].join('\n'),
     LANGSWITCH: other.map(l => `<a class="lang" href="${url(l, page)}" hreflang="${l}" lang="${l}">${l === 'es' ? 'Español' : 'English'}</a>`).join(' '),

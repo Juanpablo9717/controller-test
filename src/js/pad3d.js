@@ -137,7 +137,7 @@ export function webglAvailable() {
 }
 
 export function createPad3D(container) {
-  let flat = createPad2D(container); // shown while the model loads, and kept if it fails
+  let flat = null; // 2D pad, only if WebGL or the model fails
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -388,13 +388,14 @@ export function createPad3D(container) {
   // Async model: swap the 2D placeholder for the canvas when ready; on failure keep the 2D pad and become it.
   loadModel().then(geo => {
     build(geo);
-    flat.dispose(); flat = null;
     container.append(renderer.domElement, overlay);
+    container.dataset.ready = '1';
     ready = true; theme = ''; applyTheme(); resize();
     if (last) update(...last);
   }).catch(e => {
     console.warn('3D model unavailable, using 2D', e);
     cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); renderer.dispose();
+    flat = createPad2D(container); if (last) flat.update(...last); flat.setCallouts(callouts || []);
     Object.assign(api, flat, { kind: '2d' }); container.dataset.kind = '2d';
   });
 
