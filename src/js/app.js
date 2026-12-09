@@ -5,6 +5,7 @@ import { ctx, go, save, stopRun, loadRegistry, missingTests, doneButtons, resetL
 import { STEPS } from './steps.js';
 import { finishController, showReport, showCompare, myControllersHtml, bindMine } from './report.js';
 import { createPad2D } from './pad2d.js';
+import { showMulti, stopMulti } from './multi.js';
 import { beaconVisit, fetchStats, statsConfigured, optedOut, setOptOut } from './metrics.js';
 
 const env = environment();
@@ -13,10 +14,11 @@ ctx.device.selfTest();
 
 // ---- Views: home | run | report | compare | basic ----
 function view(name) {
+  if (name !== 'multi') stopMulti();
   document.body.dataset.view = name;
   $('#landing').hidden = name !== 'home';
   $('#run').hidden = name !== 'run';
-  $('#panel').hidden = !['report', 'compare', 'basic'].includes(name);
+  $('#panel').hidden = !['report', 'compare', 'basic', 'multi'].includes(name);
   $('#seo').hidden = name !== 'home';
   ctx.pad?.setTurntable(name === 'home');
   if (name === 'home') { ctx.pad?.setCamera('idle'); ctx.pad?.setCallouts(exampleCallouts()); }
@@ -189,6 +191,9 @@ $('#start').onclick = start;
 $('#navTest').onclick = () => (ctx.step ? null : start());
 $('#navMine').onclick = () => { home(); $('#mine').scrollIntoView({ behavior: 'smooth' }); };
 $('#navCompare').onclick = () => { if (ctx.step && !confirm(t('confirm.abandon'))) return; stopRun(); showCompare(); };
+const multi = () => { if (ctx.step && !confirm(t('confirm.abandon'))) return; stopRun(); showMulti(); };
+$('#navMulti').onclick = multi;
+$('#startMulti').onclick = multi;
 $('#homeLink').onclick = e => { if (document.body.dataset.view !== 'home') { e.preventDefault(); home(); } };
 theme();
 langHint();

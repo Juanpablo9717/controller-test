@@ -343,5 +343,21 @@
   "basic.rumble": "Probar vibración",
   "basic.driftNote": "La deriva puede quedar oculta por la zona muerta propia del navegador.",
   "stats.line": "{tests} controles probados aquí · {drift} % con deriva en los sticks · {visits} visitas",
-  "act.copied": "Copiado"
+  "act.copied": "Copiado",
+  "nav.multi": "En vivo",
+  "cta.multi": "Comparar varios en vivo",
+  "multi.title": "Varios controles, en vivo",
+  "multi.intro": "Conecta hasta cuatro controles por USB o Bluetooth y míralos lado a lado. Cada uno recibe su propio color de barra de luz para que sepas cuál es cuál. Suelta un control para leer el drift de sus sticks.",
+  "multi.add": "Agregar control",
+  "multi.empty": "Aún no hay controles. Agrega uno; los que ya autorizaste aparecen solos.",
+  "multi.identify": "Identificar",
+  "multi.drift": "drift",
+  "multi.handsOff": "suelta el stick",
+  "multi.gyro": "Giroscopio",
+  "multi.buttonsSeen": "botones presionados",
+  "transport.usb": "USB",
+  "transport.bt": "Bluetooth",
+  "transport.bt-basic": "Bluetooth (básico)",
+  "transport.dongle": "Adaptador inalámbrico",
+  "transport.null": "Conectando"
 }
