@@ -71,3 +71,7 @@ Every push to `main` builds and publishes to GitHub Pages ([`.github/workflows/d
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). MIT license. Three.js is MIT; the Archivo font is OFL-1.1.
+
+## Credits
+
+3D model: [“Playstation 4 Controller”](https://sketchfab.com/3d-models/playstation-4-controller-df28aba297204ee788e4bc16a5b6bdb4) by LordFatherDan, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`src/models/ds4.glb`; split into parts and re-shaded at load time).

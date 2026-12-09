@@ -1,21 +1,36 @@
-// Procedural 3D DualShock 4 built from Three.js primitives (no model file), "service manual" render:
-// matte matcap faces + screen-space inverted-hull ink outlines (constant pixel width at any DPR, no z-fighting).
-// Renders on demand, pauses when hidden. Signature: live leader-line callouts.
+// 3D DualShock 4 from a real model (src/models/ds4.glb: "Playstation 4 Controller" by LordFatherDan, CC BY 4.0),
+// "service manual" render: matte matcap faces + screen-space inverted-hull ink outlines (constant pixel width at any DPR).
+// The GLB is one mesh; at load it is split into connected components that are classified into buttons by position.
+// Renders on demand, pauses when hidden. Signature: live leader-line callouts. Shows the 2D SVG until the model is in.
 import * as THREE from '../vendor/three.min.js';
+import { createPad2D } from './pad2d.js';
 
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Model is authored in millimetres (real DS4 ≈ 162 x 98 x 52), X right, Y toward the lightbar, Z out of the face.
-const K = 3.7;                         // mm -> scene units (body ≈ 600 wide)
+// Scene: X right, Y toward the lightbar (away from the player), Z out of the face. The model is scaled to WIDTH units wide.
+const WIDTH = 600;
 const FILL = 0.85;                     // fraction of the view width the controller spans at idle
-const SPAN = 162 * K / FILL;
-const top = x => -0.0006 * x * x;      // face is gently domed side to side
-const BACK_SIDE = 1;                   // THREE.BackSide (not in the vendored bundle)
+const SPAN = WIDTH / FILL;
+const BACK_SIDE = 1, DOUBLE_SIDE = 2;  // THREE.BackSide / DoubleSide (not in the vendored bundle)
+const TILT = 14.26 * Math.PI / 180;
+const FILL_OFFSET = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }; // feature lines win the depth test
+const MODEL_URL = new URL('../models/ds4.glb', import.meta.url);
 
 const CAMERAS = {
-  idle: [0, -430, 560], top: [0, -90, 700], front: [0, 640, 150], rear: [60, 470, 520], three: [250, -420, 500],
+  idle: [0, -430, 560], top: [0, -1, 700], front: [0, 640, 150], rear: [60, 470, 520], three: [250, -420, 500],
 };
+
+// Component bounding-box centres in model widths [x right, y toward the lightbar, z up], measured off ds4.glb after
+// centring/levelling (R2 sits right under Triangle in top view, so z matters). Stick cap and shaft are separate components, both l3/r3.
+// Anything unmatched (shell incl. L1/R1 and the lightbar) is body.
+const LAYOUT = [
+  ['l3', -0.162, -0.011, 0.172], ['l3', -0.162, -0.01, 0.071], ['r3', 0.162, -0.011, 0.172], ['r3', 0.162, -0.01, 0.071],
+  ['l2', -0.307, 0.261, 0.017], ['r2', 0.307, 0.261, 0.017], ['touchpad', 0, 0.19, 0.12], ['ps', 0, -0.012, 0.093],
+  ['share', -0.208, 0.231, 0.133], ['options', 0.208, 0.231, 0.133],
+  ['triangle', 0.317, 0.206, 0.141], ['cross', 0.317, 0.056, 0.141], ['square', 0.243, 0.131, 0.141], ['circle', 0.391, 0.131, 0.141],
+  ['up', -0.317, 0.18, 0.129], ['down', -0.317, 0.082, 0.129], ['left', -0.366, 0.132, 0.129], ['right', -0.268, 0.132, 0.129],
+];
 
 function matcap(light, dark) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -31,44 +46,90 @@ function matcap(light, dark) {
   return tex;
 }
 
-// Average normals of coincident vertices: smooth shading across seams + crack-free hull extrusion.
-function smooth(geo) {
-  const p = geo.attributes.position, n = geo.attributes.normal, acc = new Map(), keys = [];
-  for (let i = 0; i < p.count; i++) {
-    const k = `${Math.round(p.getX(i) * 100)},${Math.round(p.getY(i) * 100)},${Math.round(p.getZ(i) * 100)}`;
-    let a = acc.get(k); if (!a) acc.set(k, a = [0, 0, 0]);
-    a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); keys.push(a);
-  }
-  keys.forEach((a, i) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); });
-  n.needsUpdate = true;
+// Load ds4.glb as one indexed geometry in scene space, centred, WIDTH wide. Textures are dropped (they are flat masks).
+async function loadModel() {
+  const gltf = await new THREE.GLTFLoader().loadAsync(MODEL_URL.href);
+  gltf.scene.updateMatrixWorld(true);
+  let src; gltf.scene.traverse(o => { if (o.isMesh && !src) src = o; });
+  if (!src) throw new Error('ds4.glb: no mesh');
+  for (const v of Object.values(src.material)) if (v?.isTexture) v.dispose();
+  src.material.dispose();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', src.geometry.attributes.position.clone());
+  geo.setAttribute('normal', src.geometry.attributes.normal.clone());
+  geo.setIndex(src.geometry.index.clone());
+  src.geometry.dispose();
+  // glTF Y-up, front -Z -> scene Z-up, front +Y; plus TILT so the face is level (the export leans it ~14 deg toward the player)
+  geo.applyMatrix4(src.matrixWorld).rotateX(Math.PI / 2 + TILT);
+  const { min, max, center } = bounds(geo);
+  const s = WIDTH / (max.x - min.x);
+  geo.translate(-center.x, -center.y, -center.z).scale(s, s, s);
   return geo;
 }
 
-// Surface of revolution around +Y from a [radius, y] profile walked top -> bottom (an open cylinder, re-shaped).
-function lathe(prof, segs = 48) {
-  const n = prof.length - 1, g = new THREE.CylinderGeometry(1, 1, 1, segs, n, true), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const [r, y] = prof[Math.round((0.5 - p.getY(i)) * n)];
-    p.setXYZ(i, p.getX(i) * r, y, p.getZ(i) * r);
+// Weld by position, union-find over triangles -> { weld, comps: [[triangle index...]...] } (largest first).
+function components(geo) {
+  const p = geo.attributes.position.array, idx = geo.index.array, n = p.length / 3;
+  const weld = new Int32Array(n), keys = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(p[i * 3] * 50)},${Math.round(p[i * 3 + 1] * 50)},${Math.round(p[i * 3 + 2] * 50)}`;
+    let w = keys.get(k); if (w === undefined) keys.set(k, w = keys.size); weld[i] = w;
   }
-  g.computeVertexNormals();
-  return smooth(g);
+  const par = new Int32Array(keys.size).map((_, i) => i);
+  const find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = find(weld[idx[t]]); par[find(weld[idx[t + 1]])] = a; par[find(weld[idx[t + 2]])] = a;
+  }
+  const groups = new Map();
+  for (let t = 0; t < idx.length / 3; t++) {
+    const r = find(weld[idx[t * 3]]); let g = groups.get(r); if (!g) groups.set(r, g = []); g.push(t);
+  }
+  const comps = [...groups.values()].sort((a, b) => b.length - a.length);
+  // Mirrored copies in this model (d-pad, L2) are inside out: negative signed volume -> flip winding and normals.
+  const nrm = geo.attributes.normal.array, flipped = new Set();
+  for (const tris of comps) {
+    let vol = 0;
+    for (const t of tris) {
+      const [a, b, c] = [idx[t * 3] * 3, idx[t * 3 + 1] * 3, idx[t * 3 + 2] * 3];
+      vol += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]);
+    }
+    if (vol >= 0) continue;
+    for (const t of tris) {
+      [idx[t * 3 + 1], idx[t * 3 + 2]] = [idx[t * 3 + 2], idx[t * 3 + 1]];
+      for (let k = 0; k < 3; k++) if (!flipped.has(idx[t * 3 + k])) { const v = idx[t * 3 + k]; flipped.add(v); for (let j = 0; j < 3; j++) nrm[v * 3 + j] *= -1; }
+    }
+  }
+  return { weld, comps };
 }
-const upright = prof => smooth(lathe(prof).rotateX(Math.PI / 2)); // lathe axis -> face normal (Z)
-const arc = (r, y0, a0, a1, steps) => Array.from({ length: steps + 1 }, (_, i) => {
-  const a = a0 + (a1 - a0) * i / steps; return [Math.abs(r * Math.sin(a)), y0 + r * Math.cos(a)];
-});
-function extrude(shape, depth, bevel, curveSegments = 24, bevelSegments = 3) {
-  return smooth(new THREE.ExtrudeGeometry(shape, {
-    depth, curveSegments, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments,
-  }));
+
+// Normals averaged over welded vertices: crack-free inverted-hull extrusion (shading keeps the model's own normals).
+function hullNormals(geo, weld) {
+  const n = geo.attributes.normal.array, acc = new Float32Array(weld.length * 3), out = new Float32Array(n.length);
+  for (let i = 0; i < weld.length; i++) for (let k = 0; k < 3; k++) acc[weld[i] * 3 + k] += n[i * 3 + k];
+  for (let i = 0; i < weld.length; i++) {
+    const w = weld[i] * 3, l = Math.hypot(acc[w], acc[w + 1], acc[w + 2]) || 1;
+    for (let k = 0; k < 3; k++) out[i * 3 + k] = acc[w + k] / l;
+  }
+  return new THREE.BufferAttribute(out, 3);
 }
-function roundRect(w, h, r) {
-  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
-  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r);
-  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
-  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
-  return s;
+
+// Sub-geometry over a triangle list, sharing the vertex buffers.
+function subset(base, tris, attrs) {
+  const src = base.index.array, idx = new Uint32Array(tris.length * 3);
+  tris.forEach((t, i) => { idx[i * 3] = src[t * 3]; idx[i * 3 + 1] = src[t * 3 + 1]; idx[i * 3 + 2] = src[t * 3 + 2]; });
+  const g = new THREE.BufferGeometry();
+  for (const [k, v] of Object.entries(attrs)) g.setAttribute(k, v);
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+
+// Axis-aligned bounds of a triangle list (all triangles if omitted).
+function bounds(geo, tris) {
+  const p = geo.attributes.position, idx = geo.index.array, v = new THREE.Vector3();
+  const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  const each = t => { for (let k = 0; k < 3; k++) { v.fromBufferAttribute(p, idx[t * 3 + k]); min.min(v); max.max(v); } };
+  if (tris) tris.forEach(each); else for (let t = 0; t < idx.length / 3; t++) each(t);
+  return { min, max, center: min.clone().add(max).multiplyScalar(0.5) };
 }
 
 export function webglAvailable() {
@@ -76,22 +137,19 @@ export function webglAvailable() {
 }
 
 export function createPad3D(container) {
+  let flat = createPad2D(container); // shown while the model loads, and kept if it fails
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  container.appendChild(renderer.domElement);
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   overlay.setAttribute('class', 'callouts'); overlay.setAttribute('aria-hidden', 'true');
-  container.appendChild(overlay);
 
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
   const model = new THREE.Group(); // gyro orientation + shake
-  const pad = new THREE.Group();   // the controller itself
-  pad.scale.setScalar(K);
-  model.add(pad); scene.add(model);
+  scene.add(model);
 
-  // Ink outline: back faces pushed out along the (smoothed) normal in screen space by a fixed number of CSS px,
+  // Ink outline: back faces pushed out along the (welded) normal in screen space by a fixed number of CSS px,
   // nudged toward the camera so the line also shows where a part meets the shell.
   const view = { uRes: { value: [1, 1] }, uPr: { value: 1 } };
   function inkMat(px) {
@@ -103,155 +161,108 @@ export function createPad3D(container) {
         gl_Position = projectionMatrix * mvPosition;
         vec2 dir = (projectionMatrix * vec4(normalize(normalMatrix * normal), 0.0)).xy * uRes;
         gl_Position.xy += normalize(dir + 1e-6) * (${px.toFixed(2)} * uPr * 2.0) / uRes * gl_Position.w;
-        gl_Position.z -= 0.004 * gl_Position.w;`);
+        gl_Position.z -= 0.001 * gl_Position.w;`);
     };
     m.customProgramCacheKey = () => `ink${px}`;
     return m;
   }
   const mats = {
-    body: new THREE.MeshMatcapMaterial(), well: new THREE.MeshMatcapMaterial({ color: 0xdedede }), part: new THREE.MeshMatcapMaterial(),
-    detail: new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    inkBody: inkMat(1.6), ink: inkMat(1.1),
+    body: new THREE.MeshMatcapMaterial(FILL_OFFSET), part: new THREE.MeshMatcapMaterial(FILL_OFFSET),
+    inkBody: inkMat(1.6), ink: inkMat(1.1), line: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 }),
   };
-  const parts = {};   // id -> { mesh, mat, state }
-
-  function mesh(geo, mat, pos, parent = pad, ink = mats.ink) {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(...pos); parent.add(m);
-    if (ink) m.add(new THREE.Mesh(geo, ink)); // geometries are pre-smoothed, so the hull shares them
-    return m;
-  }
-  function part(id, geo, pos, parent) {
-    const mat = mats.part.clone(), m = mesh(geo, mat, pos, parent);
-    parts[id] = { mesh: m, mat, state: 'idle' };
-    return m;
-  }
-  function bar(parent, x1, y1, x2, y2, w, z) { // flat ink stroke lying on a surface
-    const len = Math.hypot(x2 - x1, y2 - y1), m = new THREE.Mesh(new THREE.BoxGeometry(len + w, w, 0.15), mats.detail);
-    m.position.set((x1 + x2) / 2, (y1 + y2) / 2, z); m.rotation.z = Math.atan2(y2 - y1, x2 - x1); parent.add(m);
-  }
-
-  // Shell: domed, heavily bevelled top-view outline...
-  const outline = new THREE.Shape();
-  outline.moveTo(-58, 29);
-  outline.quadraticCurveTo(0, 33, 58, 29);
-  outline.bezierCurveTo(74, 27, 81, 18, 81, 3);
-  outline.bezierCurveTo(81, -10, 77, -22, 66, -30);
-  outline.bezierCurveTo(56, -37, 44, -36, 36, -31);
-  outline.bezierCurveTo(20, -36, -20, -36, -36, -31);
-  outline.bezierCurveTo(-44, -36, -56, -37, -66, -30);
-  outline.bezierCurveTo(-77, -22, -81, -10, -81, 3);
-  outline.bezierCurveTo(-81, 18, -74, 27, -58, 29);
-  const shellGeo = new THREE.ExtrudeGeometry(outline, {
-    depth: 12, curveSegments: 64, bevelEnabled: true, bevelThickness: 8, bevelSize: 8, bevelOffset: -8, bevelSegments: 8,
-  });
-  { const p = shellGeo.attributes.position; // drop to z ∈ [-28, 0], then dome
-    for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - 20 + top(p.getX(i))); }
-  shellGeo.computeVertexNormals(); smooth(shellGeo);
-  const body = mesh(shellGeo, mats.body, [0, 0, 0], pad, mats.inkBody);
-
-  // ...plus tapered grips that drop down and back.
-  const gripGeo = (() => {
-    const R0 = 19, R1 = 13.5, L = 37, prof = arc(R0, 0, 0, Math.PI / 2, 10);
-    for (let i = 1; i < 8; i++) { const t = i / 8, s = t * t * (3 - 2 * t); prof.push([R0 + (R1 - R0) * s, -L * t]); }
-    return lathe(prof.concat(arc(R1, -L, Math.PI / 2, Math.PI, 10)), 56);
-  })();
-  for (const sx of [-1, 1]) {
-    const base = new THREE.Vector3(60 * sx, -14, -21.5), tip = new THREE.Vector3(67 * sx, -54, -35);
-    const g = mesh(gripGeo, mats.body, base.toArray(), pad, mats.inkBody);
-    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), tip.sub(base).normalize());
-    g.scale.set(0.92, 1, 1);
-  }
-
-  // Touchpad: slightly raised clickable panel, rounded corners.
-  part('touchpad', extrude(roundRect(62, 28, 4), 1.2, 0.6, 12), [0, 15, top(0) - 0.4]);
-
-  // D-pad: four separate arrow keys pointing at a common centre.
-  const arm = new THREE.Shape();
-  arm.moveTo(0, 2.6); arm.lineTo(4, 6.4); arm.lineTo(4, 12); arm.quadraticCurveTo(4, 13.6, 2.4, 13.6);
-  arm.lineTo(-2.4, 13.6); arm.quadraticCurveTo(-4, 13.6, -4, 12); arm.lineTo(-4, 6.4); arm.lineTo(0, 2.6);
-  const armGeo = extrude(arm, 1.6, 0.6, 8);
-  for (const [id, a] of [['up', 0], ['left', 1], ['down', 2], ['right', 3]]) {
-    part(id, armGeo, [-50, 4, top(50) - 0.6]).rotation.z = a * Math.PI / 2;
-  }
-
-  // Face buttons with their symbols.
-  const btnGeo = upright([[0, 3.2], [3.6, 3.2], [4.4, 2.9], [4.8, 2.2], [4.8, -1], [0, -1]]);
-  const SYM = {
-    triangle: [[0, 2.3, 2, -1.15], [2, -1.15, -2, -1.15], [-2, -1.15, 0, 2.3]],
-    square: [[-1.7, -1.7, 1.7, -1.7], [1.7, -1.7, 1.7, 1.7], [1.7, 1.7, -1.7, 1.7], [-1.7, 1.7, -1.7, -1.7]],
-    cross: [[-1.8, -1.8, 1.8, 1.8], [-1.8, 1.8, 1.8, -1.8]],
-  };
-  for (const [id, dx, dy] of [['triangle', 0, 10.5], ['circle', 10.5, 0], ['cross', 0, -10.5], ['square', -10.5, 0]]) {
-    const b = part(id, btnGeo, [50 + dx, 4 + dy, top(50 + dx)]);
-    if (id === 'circle') {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.2, 6, 40), mats.detail); ring.scale.z = 0.4; ring.position.z = 3.25; b.add(ring);
-    } else for (const s of SYM[id]) bar(b, ...s, 0.4, 3.25);
-  }
-
-  // Share / Options: small tilted pills either side of the touchpad.
-  const pillGeo = smooth(new THREE.CapsuleGeometry(1.6, 4.6, 8, 24).scale(1, 1, 0.75));
-  part('share', pillGeo, [-37.5, 22, top(37.5) + 0.2]).rotation.z = -0.3;
-  part('options', pillGeo, [37.5, 22, top(37.5) + 0.2]).rotation.z = 0.3;
-
-  // Speaker grille + PS button between the sticks.
-  for (let i = 0; i < 4; i++) bar(pad, -4, -5.6 - i * 1.5, 4, -5.6 - i * 1.5, 0.55, 0.12);
-  part('ps', upright([[0, 1.5], [3.4, 1.5], [4.2, 1.1], [4.5, 0.2], [4.5, -1], [0, -1]]), [0, -19.5, 0]);
-
-  // Sticks: recessed wells (floor + raised lip) and tilting concave caps.
-  const wellGeo = upright([[0, 0.25], [9.2, 0.25], [9.8, 0.9], [10.8, 1.6], [11.8, 1.4], [12.5, 0.4], [12.7, -1.5], [0, -1.5]]);
-  const capGeo = upright([[0, 7.5], [4, 7.9], [6.4, 8.6], [7.4, 8.5], [8, 7.6], [8.1, 5.4], [7.4, 4.4], [3.8, 3.8], [3.8, -3], [0, -3]]);
-  const sticks = {};
-  for (const [side, x] of [['l', -24], ['r', 24]]) {
-    mesh(wellGeo, mats.well, [x, -17, top(x)]);
-    const g = new THREE.Group(); g.position.set(x, -17, top(x)); pad.add(g);
-    part(`${side}3`, capGeo, [0, 0, 0], g);
-    sticks[side] = g;
-  }
-
-  // Shoulders: L1/R1 bumpers on the top-front edge, L2/R2 triggers hinged beneath them.
-  const bumperGeo = smooth(new THREE.CapsuleGeometry(3.4, 16, 8, 24).rotateZ(Math.PI / 2).scale(1, 0.9, 1));
-  part('l1', bumperGeo, [-51, 28.6, top(51) - 5.4]);
-  part('r1', bumperGeo, [51, 28.6, top(51) - 5.4]);
-  const trig = new THREE.Shape(); // side profile in (forward, up), hinge at origin
-  trig.moveTo(-5, 1.5); trig.lineTo(5, 2.5);
-  trig.bezierCurveTo(11, 2, 12.5, -9, 9, -17); trig.quadraticCurveTo(7.5, -20, 4.5, -19);
-  trig.bezierCurveTo(4, -13, 1.5, -6, -5, -4.5); trig.lineTo(-5, 1.5);
-  const trigGeo = new THREE.ExtrudeGeometry(trig, { depth: 19, curveSegments: 24, bevelEnabled: true, bevelThickness: 1.2, bevelSize: 1.2, bevelOffset: -1.2, bevelSegments: 3 });
-  { const p = trigGeo.attributes.position; // (forward, up, width) -> (x, y, z); even permutation keeps winding
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getZ(i) - 9.5, p.getX(i), p.getY(i)); }
-  trigGeo.computeVertexNormals(); smooth(trigGeo);
-  const triggers = {};
-  for (const [id, x] of [['l2', -51], ['r2', 51]]) {
-    const hinge = new THREE.Group(); hinge.position.set(x, 27, top(x) - 13); pad.add(hinge);
-    part(id, trigGeo, [0, 0, 0], hinge);
-    triggers[id] = hinge;
-  }
-
-  // Lightbar: strip across the front face.
   const lightMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
-  const lightbar = mesh(smooth(new THREE.CapsuleGeometry(1.5, 30, 6, 16).rotateZ(Math.PI / 2).scale(1, 0.8, 1)), lightMat, [0, 31.4, -11]);
+  const parts = {};   // id -> { mat, state }
+  const sticks = {}, triggers = {}, anchors = {}; // anchors: id -> [object, local point]
+  let ready = false;
 
-  pad.position.set(0, 15 * K, 22 * K); // centre the bounding box (y ≈ -69..39, z ≈ -52..9 mm) on the origin
+  function build(geo) {
+    const { weld, comps } = components(geo);
+    const pos = geo.attributes.position, shade = { position: pos, normal: geo.attributes.normal }, hull = { position: pos, normal: hullNormals(geo, weld) };
+    const byId = {}, body = [...comps[0]];
+    for (const tris of comps.slice(1)) {
+      const c = bounds(geo, tris).center.divideScalar(WIDTH);
+      let best = null, bd = 0.03; // max distance, model widths
+      for (const [id, x, y, z] of LAYOUT) { const d = Math.hypot(c.x - x, c.y - y, c.z - z); if (d < bd) { bd = d; best = id; } }
+      if (best) (byId[best] ??= []).push(tris); else body.push(...tris);
+    }
+    // Open components (the stick caps have no bottom) get no hull: its back faces would show through the hole as ink.
+    const isOpen = tris => {
+      const idx = geo.index.array, edges = new Map();
+      for (const t of tris) for (let k = 0; k < 3; k++) {
+        const a = weld[idx[t * 3 + k]], b = weld[idx[t * 3 + (k + 1) % 3]], key = a < b ? a * 1e6 + b : b * 1e6 + a;
+        edges.set(key, (edges.get(key) || 0) + 1);
+      }
+      for (const n of edges.values()) if (n !== 2) return true;
+      return false;
+    };
+    const add = (tris, mat, ink, parent = model, offset) => {
+      const open = isOpen(tris), m = new THREE.Mesh(subset(geo, tris, shade), mat);
+      if (open) mat.side = DOUBLE_SIDE;
+      // Feature lines (creases, part edges): the service-manual detail the hull alone can't draw inside the silhouette.
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 40), mats.line);
+      if (offset) { m.position.copy(offset); e.position.copy(offset); }
+      parent.add(m, e);
+      if (open) return;
+      const h = new THREE.Mesh(subset(geo, tris, hull), ink);
+      if (offset) h.position.copy(offset);
+      parent.add(h);
+    };
+    add(body, mats.body, mats.inkBody);
+    for (const [id, list] of Object.entries(byId)) {
+      const mat = mats.part.clone(), all = list.flat(), b = bounds(geo, all);
+      parts[id] = { mat, state: 'idle' };
+      let parent = model, fixed = null;
+      if (id === 'l3' || id === 'r3') { // the cap swings about the centre of its well; the well stays put
+        fixed = list.reduce((x, y) => (y.length > x.length ? y : x));
+        parent = new THREE.Group(); parent.position.copy(bounds(geo, fixed).center);
+        sticks[id[0]] = parent; anchors[id] = [parent, new THREE.Vector3(0, 0, b.max.z - parent.position.z)];
+      } else if (id === 'l2' || id === 'r2') { // hinge along the trigger's top rear edge
+        parent = new THREE.Group(); parent.position.set(b.center.x, b.min.y, b.max.z);
+        triggers[id] = parent; anchors[id] = [parent, new THREE.Vector3(0, b.max.y - b.min.y, 0)]; // top front edge: visible over the shoulder
+      } else anchors[id] = [model, new THREE.Vector3(b.center.x, b.center.y, b.max.z)];
+      if (parent !== model) model.add(parent);
+      for (const tris of list) {
+        if (tris === fixed) add(tris, mats.body, mats.ink); // the well around the stick: shell-coloured, never lit
+        else if (parent === model) add(tris, mat, mats.ink);
+        else add(tris, mat, mats.ink, parent, parent.position.clone().negate());
+      }
+    }
+    // ponytail: L1/R1 and the lightbar are fused into the shell in this model, so they are overlays: L1/R1 a small pill on
+    // the front-most shell point above each trigger, shown only while lit; the lightbar a strip under the touchpad's
+    // front edge. Splitting them for real needs a re-authored model.
+    const p = pos.array, idx = geo.index.array;
+    for (const [id, trig] of [['l1', 'l2'], ['r1', 'r2']]) {
+      if (!byId[trig]) continue;
+      const tx = triggers[trig].position.x, top = new THREE.Vector3(0, -Infinity, 0);
+      for (const t of comps[0]) for (let k = 0; k < 3; k++) {
+        const v = idx[t * 3 + k] * 3;
+        if (Math.abs(p[v] - tx) < 0.02 * WIDTH && p[v + 2] > triggers[trig].position.z && p[v + 1] > top.y) top.set(p[v], p[v + 1], p[v + 2]);
+      }
+      const mat = mats.part.clone(), marker = new THREE.Mesh(new THREE.CapsuleGeometry(0.012 * WIDTH, 0.07 * WIDTH, 4, 12).rotateZ(Math.PI / 2), mat);
+      marker.position.copy(top); marker.visible = false; model.add(marker);
+      parts[id] = { mat, state: 'idle', marker };
+    }
+    const tp = byId.touchpad ? bounds(geo, byId.touchpad.flat()) : bounds(geo, body);
+    const lightbar = new THREE.Mesh(new THREE.CapsuleGeometry(0.007 * WIDTH, 0.6 * (tp.max.x - tp.min.x), 4, 12).rotateZ(Math.PI / 2).scale(1, 0.5, 1), lightMat);
+    lightbar.position.set(0, tp.max.y, tp.min.z - 0.012 * WIDTH); model.add(lightbar);
+    anchors.lightbar = [model, lightbar.position.clone()];
+    anchors.body = [model, new THREE.Vector3(-0.36 * WIDTH, -0.2 * WIDTH, 0)];
+  }
 
-  // Callout anchors (world space)
-  const at = (obj, x, y, z) => obj.localToWorld(new THREE.Vector3(x, y, z));
-  const ANCHORS = {
-    stickL: () => at(sticks.l, 0, 0, 8.6), stickR: () => at(sticks.r, 0, 0, 8.6),
-    l2: () => at(triggers.l2, 0, 9, -10), r2: () => at(triggers.r2, 0, 9, -10),
-    touchpad: () => at(parts.touchpad.mesh, 0, 0, 1.8), lightbar: () => at(lightbar, 0, 0, 0),
-    body: () => at(body, 0, -28, top(0)),
-  };
+  // Callout anchors (world space); a part the model lacks falls back to the body point.
+  const tmpV = new THREE.Vector3();
+  const CALLOUT = { stickL: 'l3', stickR: 'r3', l2: 'l2', r2: 'r2', touchpad: 'touchpad', lightbar: 'lightbar', body: 'body' };
+  const anchor = name => { const [o, v] = anchors[CALLOUT[name]] || anchors.body; return o.localToWorld(tmpV.copy(v)); };
 
   let theme = '', partCap = null;
   function applyTheme() {
     const ink = css('--ink'), sheet = css('--sheet'), rule = css('--rule');
     const key = ink + sheet; if (key === theme) return; theme = key;
     mats.body.matcap?.dispose(); partCap?.dispose();
-    mats.body.matcap = mats.well.matcap = matcap(sheet, rule); mats.body.needsUpdate = mats.well.needsUpdate = true;
+    mats.body.matcap = matcap(sheet, rule); mats.body.needsUpdate = true;
     partCap = matcap(css('--raise'), rule);
     for (const p of Object.values(parts)) paint(p);
-    for (const m of [mats.inkBody, mats.ink, mats.detail]) m.color.set(ink);
+    for (const m of [mats.inkBody, mats.ink, mats.line]) m.color.set(ink);
     dirty = true;
   }
   function paint(p) {
@@ -260,6 +271,7 @@ export function createPad3D(container) {
     p.mat.color.set(p.state === 'on' ? css('--signal') : p.state === 'done' ? css('--pass') : '#ffffff');
     const cap = lit ? null : partCap;
     if (p.mat.matcap !== cap) { p.mat.matcap = cap; p.mat.needsUpdate = true; }
+    if (p.marker) p.marker.visible = lit;
   }
 
   // Camera
@@ -275,16 +287,18 @@ export function createPad3D(container) {
     camera.left = -halfW; camera.right = halfW; camera.top = halfW / aspect; camera.bottom = -halfW / aspect;
     camera.updateProjectionMatrix(); dirty = true;
   }
-  new ResizeObserver(resize).observe(container);
+  const ro = new ResizeObserver(resize); ro.observe(container);
 
   // State
   let dirty = true, visible = true, turntable = true, spin = 0, shake = 0, callouts = [], lastFrame = performance.now(), slowFrames = 0;
+  let last = null, raf = 0; // last update() args, replayed once the model is in
   const q = new THREE.Quaternion(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
   let imuMode = false;
 
-  document.addEventListener('visibilitychange', () => { visible = !document.hidden; });
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting && !document.hidden; }).observe(container);
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  const onVis = () => { visible = !document.hidden; };
+  document.addEventListener('visibilitychange', onVis);
+  const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting && !document.hidden; }); io.observe(container);
+  const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', applyTheme);
 
   function project(v) {
     const p = v.clone().project(camera);
@@ -293,7 +307,7 @@ export function createPad3D(container) {
   function drawCallouts() {
     const w = container.clientWidth;
     overlay.innerHTML = callouts.map((c, i) => {
-      const a = project(ANCHORS[c.anchor]());
+      const a = project(anchor(c.anchor));
       const right = a.x > w / 2;
       const lx = right ? w - 8 : 8, ly = 28 + i * 34;
       const elbow = right ? lx - 120 : lx + 120;
@@ -304,8 +318,8 @@ export function createPad3D(container) {
   }
 
   function frame(now) {
-    requestAnimationFrame(frame);
-    if (!visible) return;
+    raf = requestAnimationFrame(frame);
+    if (!visible || !ready) return;
     const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
     let animating = false;
     if (camT < 1) {
@@ -328,9 +342,26 @@ export function createPad3D(container) {
     if (slowFrames > 60 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); slowFrames = 0; }
   }
 
-  applyTheme(); resize(); requestAnimationFrame(frame);
+  function update(s, led, doneSet) {
+    if (!ready) { last = [s, led, doneSet]; return flat?.update(s, led, doneSet); }
+    for (const [id, p] of Object.entries(parts)) {
+      const btn = s && s.pressed?.has(id);
+      const st = btn ? 'on' : doneSet?.has(id) ? 'done' : 'idle';
+      if (st !== p.state) { p.state = st; paint(p); }
+    }
+    if (s) {
+      const tilt = v => ((v ?? 128) - 128) / 128 * 0.3; // ponytail: real DS4 throw is ~0.4 rad; more clips the well
+      sticks.l?.rotation.set(tilt(s.ly), tilt(s.lx), 0); // stick up (y = 0) leans the cap toward the lightbar
+      sticks.r?.rotation.set(tilt(s.ry), tilt(s.rx), 0);
+      if (triggers.l2) triggers.l2.rotation.x = -(s.l2 || 0) / 255 * 0.3;
+      if (triggers.r2) triggers.r2.rotation.x = -(s.r2 || 0) / 255 * 0.3;
+    }
+    const col = led && led.some(v => v) ? new THREE.Color(`rgb(${led.join(',')})`) : new THREE.Color(css('--rule'));
+    if (!lightMat.color.equals(col)) lightMat.color.copy(col);
+    dirty = true;
+  }
 
-  return {
+  const api = {
     kind: '3d',
     setCamera(name) { camFrom = camPos.clone(); camTo = new THREE.Vector3(...(CAMERAS[name] || CAMERAS.idle)); camT = 0; camStart = performance.now(); },
     setTurntable(on) { turntable = on; if (!on) spin = 0; dirty = true; },
@@ -344,24 +375,29 @@ export function createPad3D(container) {
       tmpE.set(gyro[0] * r, -gyro[2] * r, gyro[1] * r, 'XYZ');
       q.multiply(tmpQ.setFromEuler(tmpE)); dirty = true;
     },
-    update(s, led, doneSet) {
-      for (const [id, p] of Object.entries(parts)) {
-        const btn = s && s.pressed?.has(id);
-        const st = btn ? 'on' : doneSet?.has(id) ? 'done' : 'idle';
-        if (st !== p.state) { p.state = st; paint(p); dirty = true; }
-      }
-      if (s) {
-        sticks.l.rotation.set(-(s.ly - 128) / 128 * 0.42, (s.lx - 128) / 128 * 0.42, 0);
-        sticks.r.rotation.set(-(s.ry - 128) / 128 * 0.42, (s.rx - 128) / 128 * 0.42, 0);
-        triggers.l2.rotation.x = -s.l2 / 255 * 0.32; triggers.r2.rotation.x = -s.r2 / 255 * 0.32;
-      }
-      const col = led && led.some(v => v) ? new THREE.Color(`rgb(${led.join(',')})`) : new THREE.Color(css('--rule'));
-      if (!lightMat.color.equals(col)) { lightMat.color.copy(col); dirty = true; }
-      dirty = true;
-    },
+    update,
     setShake(v) { shake = reduceMotion() ? 0 : v; },
-    setCallouts(list) { callouts = list; dirty = true; if (!list.length) overlay.innerHTML = ''; },
+    setCallouts(list) { callouts = list; dirty = true; if (!list.length) overlay.innerHTML = ''; flat?.setCallouts(list); },
     applyTheme,
-    dispose() { renderer.dispose(); container.innerHTML = ''; },
+    dispose() {
+      cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); mq.removeEventListener('change', applyTheme);
+      document.removeEventListener('visibilitychange', onVis); renderer.dispose(); flat?.dispose(); container.innerHTML = '';
+    },
   };
+
+  // Async model: swap the 2D placeholder for the canvas when ready; on failure keep the 2D pad and become it.
+  loadModel().then(geo => {
+    build(geo);
+    flat.dispose(); flat = null;
+    container.append(renderer.domElement, overlay);
+    ready = true; theme = ''; applyTheme(); resize();
+    if (last) update(...last);
+  }).catch(e => {
+    console.warn('3D model unavailable, using 2D', e);
+    cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); renderer.dispose();
+    Object.assign(api, flat, { kind: '2d' }); container.dataset.kind = '2d';
+  });
+
+  applyTheme(); resize(); raf = requestAnimationFrame(frame);
+  return api;
 }
