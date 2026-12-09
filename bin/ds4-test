@@ -1,0 +1,11 @@
+#!/bin/bash
+# Starts the offline DS4 diagnostic server (app + data storage) on localhost and opens it in Chrome.
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PORT=8766
+if ! lsof -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
+  nohup python3 "$ROOT/bin/server.py" "$PORT" >/dev/null 2>&1 &
+  sleep 0.7
+fi
+open -a "Google Chrome" "http://localhost:$PORT/"
+echo "Diagnóstico DS4 abierto en http://localhost:$PORT"
+echo "Registros guardados en: $ROOT/data  (detener servidor: pkill -f 'server.py $PORT')"

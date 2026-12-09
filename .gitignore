@@ -1,0 +1,8 @@
+# Personal test data (controller MACs, history)
+data/
+# Local agent tooling
+.claude/
+.agents/
+.impeccable/
+.DS_Store
+*.tmp
