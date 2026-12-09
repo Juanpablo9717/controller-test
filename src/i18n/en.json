@@ -343,5 +343,21 @@
   "basic.rumble": "Test rumble",
   "basic.driftNote": "Drift may be hidden by the browser's own deadzone.",
   "stats.line": "{tests} controllers tested here · {drift} % with stick drift · {visits} visits",
-  "act.copied": "Copied"
+  "act.copied": "Copied",
+  "nav.multi": "Live",
+  "cta.multi": "Compare several live",
+  "multi.title": "Several controllers, live",
+  "multi.intro": "Connect up to four controllers by USB or Bluetooth and watch them side by side. Each one gets its own lightbar colour so you know which card is which. Put a controller down to read its stick drift.",
+  "multi.add": "Add controller",
+  "multi.empty": "No controllers yet. Add one; controllers you allowed before appear on their own.",
+  "multi.identify": "Identify",
+  "multi.drift": "drift",
+  "multi.handsOff": "let go of the stick",
+  "multi.gyro": "Gyro",
+  "multi.buttonsSeen": "buttons pressed",
+  "transport.usb": "USB",
+  "transport.bt": "Bluetooth",
+  "transport.bt-basic": "Bluetooth (basic)",
+  "transport.dongle": "Wireless adapter",
+  "transport.null": "Connecting"
 }
