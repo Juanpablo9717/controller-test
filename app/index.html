@@ -1,0 +1,1169 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnóstico DS4</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0E1116">
+<style>
+:root {
+  --bg:#F6F7F9; --surface:#FFFFFF; --surface2:#EEF0F3; --text:#14171C; --muted:#5B6472; --line:#D5D9E0;
+  --accent:#2563EB; --pass:#15803D; --warn:#B45309; --fail:#DC2626; --na:#6B7280;
+  --radius:14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#0E1116; --surface:#171B22; --surface2:#1F242D; --text:#E8EAED; --muted:#9AA3AF; --line:#2C333E;
+    --accent:#2563EB; --pass:#22C55E; --warn:#F59E0B; --fail:#EF4444; --na:#8B93A1;
+  }
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--text); font:17px/1.45 system-ui,-apple-system,sans-serif; }
+.num { font-variant-numeric:tabular-nums; }
+button { font:inherit; border-radius:10px; border:1px solid var(--line); background:var(--surface2); color:var(--text); padding:10px 18px; cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+button:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+button:disabled { opacity:.5; cursor:default; }
+header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px; padding:12px 24px; border-bottom:1px solid var(--line); background:var(--surface); flex-wrap:wrap; }
+header h1 { font-size:17px; margin:0 16px 0 0; }
+.chip { padding:6px 12px; font-size:14px; display:flex; align-items:center; gap:6px; }
+.dot { width:10px; height:10px; border-radius:50%; background:var(--na); }
+.dot.pass{background:var(--pass)} .dot.warn{background:var(--warn)} .dot.fail{background:var(--fail)} .dot.run{background:var(--accent)}
+.spacer { flex:1; }
+#progress { display:flex; gap:3px; width:100%; order:9; }
+#progress:empty { display:none; }
+#progress i { flex:1; height:4px; border-radius:2px; background:var(--line); }
+#progress i.done { background:var(--accent); } #progress i.cur { background:var(--muted); }
+main { display:grid; grid-template-columns:1fr 1fr; gap:24px; padding:24px; max-width:1400px; margin:0 auto; }
+@media (max-width:900px) { main { grid-template-columns:1fr; } main > section:last-child { order:-1; } #pad { max-height:40vh; } }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:24px; }
+#pad { width:100%; max-width:640px; display:block; margin:0 auto; }
+#pad .body { fill:var(--surface2); stroke:var(--line); stroke-width:2; }
+#pad .k { fill:var(--surface); stroke:var(--muted); stroke-width:1.5; transition:fill .08s; }
+#pad .k.done { fill:color-mix(in srgb, var(--pass) 35%, var(--surface)); }
+#pad .k.on { fill:var(--accent); }
+#pad text { fill:var(--muted); font-size:13px; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+#pad .stickdot { fill:var(--text); }
+#pad .trig { fill:var(--accent); }
+canvas { width:100%; display:block; margin-top:16px; }
+.step-n { color:var(--muted); font-size:14px; }
+h2 { font-size:28px; margin:4px 0 12px; line-height:1.2; }
+#instr { font-size:17px; }
+#status { margin:16px 0; min-height:48px; font-size:24px; line-height:1.35; color:var(--text); }
+#status .kv { font-size:15px; }
+#status b { color:var(--text); }
+.actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+.hint { font-size:14px; color:var(--muted); margin-top:20px; }
+.kv { display:grid; grid-template-columns:auto 1fr; gap:4px 16px; font-size:15px; margin:12px 0; }
+.kv dt { color:var(--muted); } .kv dd { margin:0; word-break:break-all; }
+/* report */
+#report { max-width:1100px; margin:0 auto; padding:24px; }
+.hero { border-radius:var(--radius); padding:28px; color:#fff; margin-bottom:24px; }
+.hero.pass{background:#15803D} .hero.warn{background:#B45309} .hero.fail{background:#B91C1C} .hero.na{background:#4B5563}
+.hero .v { font-size:56px; font-weight:700; line-height:1; }
+.hero p { margin:10px 0 0; font-size:18px; }
+.hero input { font:inherit; background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.4); border-radius:8px; padding:4px 8px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+@media (max-width:900px) { .grid2 { grid-template-columns:1fr; } }
+table { width:100%; border-collapse:collapse; font-size:15px; }
+td, th { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+th { color:var(--muted); font-weight:500; }
+.cmp td:first-child, .cmp th:first-child { position:sticky; left:0; background:var(--surface); }
+.st { font-weight:600; white-space:nowrap; }
+.st.pass{color:var(--pass)} .st.warn{color:var(--warn)} .st.fail{color:var(--fail)} .st.na{color:var(--na)}
+.st.ok{color:var(--pass)} .st.bad{color:var(--fail)} .st.sus{color:var(--warn)}
+.detail { color:var(--muted); font-size:13px; }
+h3 { margin:0 0 12px; font-size:20px; }
+.banner { background:var(--fail); color:#fff; padding:10px 24px; display:none; }
+@media print { header, #progress, .actions, .noprint { display:none !important; } body { background:#fff; color:#000; } }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><button id="btnHome" style="all:unset;cursor:pointer" title="Inicio y mis controles">Diagnóstico DS4</button></h1>
+  <div id="chips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+  <span class="spacer"></span>
+  <button id="btnCompare" class="chip">Comparar</button>
+  <button id="btnNew" class="chip">+ Nuevo control</button>
+  <button id="btnClear" class="chip">Borrar sesión</button>
+  <div id="progress" role="progressbar" aria-label="Progreso de la prueba"></div>
+</header>
+<div id="banner" class="banner" role="alert"></div>
+<div id="view"></div>
+
+<template id="tplRun">
+<main>
+  <section class="card">
+    <svg id="pad" viewBox="0 0 600 380" aria-label="Vista del control">
+      <rect id="k-l2" class="k" x="110" y="6" width="80" height="22" rx="6"/><rect id="f-l2" class="trig" x="110" y="28" width="80" height="0" rx="6"/><text x="150" y="17">L2</text>
+      <rect id="k-r2" class="k" x="410" y="6" width="80" height="22" rx="6"/><rect id="f-r2" class="trig" x="410" y="28" width="80" height="0" rx="6"/><text x="450" y="17">R2</text>
+      <rect id="k-l1" class="k" x="110" y="34" width="80" height="16" rx="6"/><text x="150" y="42">L1</text>
+      <rect id="k-r1" class="k" x="410" y="34" width="80" height="16" rx="6"/><text x="450" y="42">R1</text>
+      <path class="body" d="M150,58 Q300,40 450,58 Q520,68 545,140 L590,300 Q600,350 550,360 Q510,365 480,320 L430,252 Q300,236 170,252 L120,320 Q90,365 50,360 Q0,350 10,300 L55,140 Q80,68 150,58 Z"/>
+      <rect id="lightbar" x="250" y="50" width="100" height="6" rx="3" fill="var(--line)"/>
+      <rect id="k-tp" class="k" x="225" y="62" width="150" height="92" rx="10"/>
+      <g id="touches"></g>
+      <rect id="k-share" class="k" x="190" y="78" width="16" height="26" rx="6"/><text x="198" y="116" style="font-size:10px">SHARE</text>
+      <rect id="k-options" class="k" x="394" y="78" width="16" height="26" rx="6"/><text x="402" y="116" style="font-size:10px">OPTIONS</text>
+      <rect id="k-up" class="k" x="118" y="110" width="24" height="28" rx="4"/>
+      <rect id="k-down" class="k" x="118" y="162" width="24" height="28" rx="4"/>
+      <rect id="k-left" class="k" x="90" y="138" width="28" height="24" rx="4"/>
+      <rect id="k-right" class="k" x="142" y="138" width="28" height="24" rx="4"/>
+      <circle id="k-triangle" class="k" cx="470" cy="118" r="15"/><text x="470" y="118">△</text>
+      <circle id="k-circle" class="k" cx="502" cy="150" r="15"/><text x="502" y="150">○</text>
+      <circle id="k-cross" class="k" cx="470" cy="182" r="15"/><text x="470" y="182">✕</text>
+      <circle id="k-square" class="k" cx="438" cy="150" r="15"/><text x="438" y="150">□</text>
+      <circle id="k-l3" class="k" cx="220" cy="225" r="34"/><circle id="d-l" class="stickdot" cx="220" cy="225" r="12"/>
+      <circle id="k-r3" class="k" cx="380" cy="225" r="34"/><circle id="d-r" class="stickdot" cx="380" cy="225" r="12"/>
+      <circle id="k-ps" class="k" cx="300" cy="212" r="12"/><text x="300" y="212" style="font-size:10px">PS</text>
+    </svg>
+    <canvas id="cv" width="1040" height="560" hidden></canvas>
+  </section>
+  <section class="card">
+    <div class="step-n" id="stepN"></div>
+    <h2 id="title"></h2>
+    <div id="instr" aria-live="polite"></div>
+    <div id="status" class="num"></div>
+    <div class="actions" id="actions"></div>
+    <div class="hint" id="hint">En el control: mantén <b>Options</b> 1,5 s para saltar un paso. Teclado: Enter = sí · Esc = no · S = saltar.</div>
+  </section>
+</main>
+</template>
+
+<script>
+'use strict';
+// ============================================================================
+// DualShock 4 read-only diagnostic. Uses WebHID (Chrome) on http://localhost.
+// SAFETY: this file only ever calls receiveFeatureReport() (GET) and
+// sendReport() with output reports 0x05 (USB) / 0x11 (BT), which are volatile
+// (rumble + lightbar). It NEVER calls sendFeatureReport(), so it cannot write
+// flash, NVS, calibration, serial or pairing data.
+// ============================================================================
+
+// ---- Tunable limits (8-bit sticks, center = 128). Adjust here if needed. ----
+const LIMITS = {
+  stickDrift:   { pass: 6, warn: 12 },    // |mean - 128| at rest
+  stickNoise:   { pass: 3, warn: 6 },     // peak-to-peak at rest
+  stickCirc:    { pass: 8, warn: 15 },    // % mean deviation from median radius
+  stickRange:   { pass: 120, warn: 100 }, // worst-sector max radius (higher is better)
+  stickReturn:  { pass: 8, warn: 14 },    // offset 500 ms after release
+  trigRest:     { pass: 5, warn: 15 },
+  trigMax:      { pass: 250, warn: 235 },
+  gyroRestMean: { pass: 3, warn: 8 },     // deg/s
+  gyroRestStd:  { pass: 1, warn: 2.5 },   // deg/s
+  gyroMotion:   { pass: 100, warn: 30 },  // deg/s reached per axis
+  accelErr:     { pass: 0.10, warn: 0.20 },// | |a| - 1 g |
+  touchCover:   { pass: 90, warn: 70 },   // %
+  usbGapMs: 20, usbGapPct: { pass: 0.5, warn: 2 },
+  btGapMs: 30,  btGapPct:  { pass: 2, warn: 5 },
+  btHz:         { pass: 60, warn: 30 },
+};
+
+const SONY_VID = 0x054C;
+const MODELS = { 0x05C4: 'DualShock 4 V1 (CUH-ZCT1)', 0x09CC: 'DualShock 4 V2 (CUH-ZCT2)', 0x0BA0: 'Adaptador inalámbrico USB de Sony' };
+const V1_BOARDS = ['JDM-001', 'JDM-011', 'JDM-020'];
+const EV_TXT = { baja: 'Probable original', media: 'Dudoso', alta: 'Probable imitación', insuficiente: 'Evidencia insuficiente' };
+const STATUS_TXT = { pass: '✓ Aprobado', warn: '▲ Revisar', fail: '⬣ Falla', na: '— No evaluado', ok: '✓ Coherente', bad: '✗ Anómalo', sus: '▲ Sospechoso' };
+
+const TESTS = [
+  ['buttons', 'Botones y cruceta', 'crit'],
+  ['triggers', 'Gatillos L2 / R2 (analógico)', 'crit'],
+  ['l_drift', 'Stick izq · deriva en reposo', 'crit'], ['l_noise', 'Stick izq · ruido / estabilidad', 'crit'],
+  ['l_range', 'Stick izq · rango máximo', 'crit'], ['l_circ', 'Stick izq · circularidad', 'crit'], ['l_return', 'Stick izq · retorno al centro', 'crit'],
+  ['r_drift', 'Stick der · deriva en reposo', 'crit'], ['r_noise', 'Stick der · ruido / estabilidad', 'crit'],
+  ['r_range', 'Stick der · rango máximo', 'crit'], ['r_circ', 'Stick der · circularidad', 'crit'], ['r_return', 'Stick der · retorno al centro', 'crit'],
+  ['usb', 'Conexión USB', 'crit'], ['charging', 'Carga por USB', 'crit'],
+  ['touchpad', 'Panel táctil', 'sec'], ['gyro', 'Giroscopio', 'sec'], ['accel', 'Acelerómetro', 'sec'],
+  ['rumble_l', 'Motor de vibración izquierdo', 'sec'], ['rumble_r', 'Motor de vibración derecho', 'sec'],
+  ['lightbar', 'Barra LED', 'sec'], ['bt', 'Conexión Bluetooth', 'sec'], ['battery', 'Nivel de batería', 'sec'],
+  ['battery_health', 'Salud / capacidad de batería', 'info'],
+];
+
+// ---- Small helpers ----
+const $ = (s, r = document) => r.querySelector(s);
+const hex = (n, w = 2) => n.toString(16).toUpperCase().padStart(w, '0');
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
+const std = a => { const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
+const pp = a => a.length ? Math.max(...a) - Math.min(...a) : NaN;
+const median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+const gradeLow = (v, l) => v <= l.pass ? 'pass' : v <= l.warn ? 'warn' : 'fail';
+const gradeHigh = (v, l) => v >= l.pass ? 'pass' : v >= l.warn ? 'warn' : 'fail';
+const RANK = { na: 0, pass: 1, warn: 2, fail: 3 };
+const worst = (...s) => s.reduce((a, b) => RANK[b] > RANK[a] ? b : a, 'pass');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+// ---- Device layer ----
+let dev = null;          // HIDDevice
+let transport = null;    // 'usb' | 'dongle' | 'bt' | 'bt-basic'
+let imuCal = null;       // { gyro:[k,k,k], accel:[[bias,k],..], valid }
+let S = null;            // latest parsed input state
+let link = null;         // report-rate / gap stats
+let led = [0, 0, 0];
+let onReport = null;     // current step's input hook
+
+function resetLink(gapMs) { link = { n: 0, big: 0, last: 0, t0: 0, gapMs, disc: 0, maxGap: 0, saw11: false }; }
+
+async function getFeature(id, ms = 1000) {
+  try {
+    return await Promise.race([dev.receiveFeatureReport(id), sleep(ms).then(() => { throw new Error('timeout'); })]);
+  } catch { return null; }
+}
+// Chrome usually includes the report ID at byte 0 of feature reports. Strip it when present.
+function body(dv, id, lenWithId) {
+  if (!dv) return null;
+  const hasId = lenWithId ? dv.byteLength === lenWithId : dv.getUint8(0) === id;
+  return hasId ? new DataView(dv.buffer, dv.byteOffset + 1, dv.byteLength - 1) : dv;
+}
+
+function parseInput(d, c, full) {
+  const b4 = d.getUint8(c + 4), b5 = d.getUint8(c + 5), b6 = d.getUint8(c + 6);
+  const s = { lx: d.getUint8(c), ly: d.getUint8(c + 1), rx: d.getUint8(c + 2), ry: d.getUint8(c + 3),
+    hat: b4 & 15, b4, b5, b6, l2: d.getUint8(c + 7), r2: d.getUint8(c + 8), full };
+  if (full && d.byteLength >= c + 42) {
+    s.gyroRaw = [d.getInt16(c + 12, true), d.getInt16(c + 14, true), d.getInt16(c + 16, true)];
+    s.accelRaw = [d.getInt16(c + 18, true), d.getInt16(c + 20, true), d.getInt16(c + 22, true)];
+    const st = d.getUint8(c + 29);
+    s.batRaw = st & 15; s.cable = !!(st & 16);
+    s.touches = [];
+    for (const o of [c + 34, c + 38]) {
+      const p0 = d.getUint8(o);
+      if (!(p0 & 0x80)) s.touches.push({ id: p0 & 0x7F, x: d.getUint8(o + 1) | ((d.getUint8(o + 2) & 0x0F) << 8), y: (d.getUint8(o + 2) >> 4) | (d.getUint8(o + 3) << 4) });
+    }
+    s.gyro = imuCal?.valid ? s.gyroRaw.map((v, i) => v * imuCal.gyro[i]) : s.gyroRaw.map(v => v / 16); // fallback ~16 LSB per deg/s
+    s.accel = imuCal?.valid ? s.accelRaw.map((v, i) => (v - imuCal.accel[i][0]) * imuCal.accel[i][1]) : s.accelRaw.map(v => v / 8192);
+    s.aMag = Math.hypot(...s.accel);
+  }
+  return s;
+}
+
+const BTN = [
+  ['square', '□', s => s.b4 & 0x10], ['cross', '✕', s => s.b4 & 0x20], ['circle', '○', s => s.b4 & 0x40], ['triangle', '△', s => s.b4 & 0x80],
+  ['l1', 'L1', s => s.b5 & 0x01], ['r1', 'R1', s => s.b5 & 0x02], ['l2', 'L2', s => s.b5 & 0x04], ['r2', 'R2', s => s.b5 & 0x08],
+  ['share', 'Share', s => s.b5 & 0x10], ['options', 'Options', s => s.b5 & 0x20], ['l3', 'L3', s => s.b5 & 0x40], ['r3', 'R3', s => s.b5 & 0x80],
+  ['ps', 'PS', s => s.b6 & 0x01], ['tp', 'Clic del touchpad', s => s.b6 & 0x02],
+  ['up', 'Cruceta ↑', s => [7, 0, 1].includes(s.hat)], ['right', 'Cruceta →', s => [1, 2, 3].includes(s.hat)],
+  ['down', 'Cruceta ↓', s => [3, 4, 5].includes(s.hat)], ['left', 'Cruceta ←', s => [5, 6, 7].includes(s.hat)],
+];
+const pressed = (s, name) => !!BTN.find(b => b[0] === name)[2](s);
+
+function onInputReport(e) {
+  const d = e.data, t = e.timeStamp;
+  let s;
+  if (e.reportId === 0x11 && d.byteLength >= 44) { s = parseInput(d, 2, true); transport = 'bt'; link && (link.saw11 = true); }
+  else if (e.reportId === 0x01 && d.byteLength >= 63) { s = parseInput(d, 0, true); if (transport !== 'dongle') transport = 'usb'; }
+  else if (e.reportId === 0x01 && d.byteLength >= 9) { s = parseInput(d, 0, false); transport = 'bt-basic'; }
+  else return;
+  if (link) {
+    if (link.n === 0) link.t0 = t;
+    else { const g = t - link.last; if (g > link.gapMs) link.big++; if (g > link.maxGap) link.maxGap = g; }
+    link.n++; link.last = t;
+  }
+  S = s;
+  handleRemote(s, t);
+  onReport?.(s, t);
+}
+
+async function connect() {
+  if (!('hid' in navigator)) { alert('Este navegador no soporta WebHID. Abre la herramienta en Google Chrome.'); return false; }
+  const [d] = await navigator.hid.requestDevice({ filters: [{ vendorId: SONY_VID }] }).catch(() => []);
+  if (!d) return false;
+  if (dev && dev !== d) await dev.close().catch(() => {});
+  dev = d; S = null; transport = d.productId === 0x0BA0 ? 'dongle' : null;
+  if (!d.opened) await d.open();
+  d.oninputreport = onInputReport;
+  for (let i = 0; i < 30 && !S; i++) await sleep(100);
+  if (!S) { showBanner('El control no envía datos. Desconéctalo y vuelve a intentarlo (cierra Steam si está abierto).'); return false; }
+  hideBanner();
+  return true;
+}
+
+// Bluetooth starts in a reduced 0x01 report. Reading the calibration feature report (and/or
+// sending a volatile 0x11 output report) switches it to the full 0x11 report.
+async function enableFullBtMode() {
+  for (const id of [0x05, 0x02]) {
+    if (transport !== 'bt-basic') return;
+    await getFeature(id, 800); await sleep(300);
+  }
+  if (transport === 'bt-basic') { await setOutput(0, 0, [0, 0, 64]).catch(() => {}); await sleep(500); }
+}
+
+async function readCalibration() {
+  const usbLayout = transport === 'usb' || transport === 'dongle';
+  const raw = usbLayout ? await getFeature(0x02) : await getFeature(0x05);
+  const b = body(raw, usbLayout ? 0x02 : 0x05, usbLayout ? 37 : 41);
+  if (!b || b.byteLength < 34) return null;
+  const r = o => b.getInt16(o, true);
+  const bias = [r(0), r(2), r(4)];
+  const [pp_, pm, yp, ym, rp, rm] = usbLayout ? [r(6), r(8), r(10), r(12), r(14), r(16)] : [r(6), r(12), r(8), r(14), r(10), r(16)];
+  const speed2x = r(18) + r(20);
+  const den = [Math.abs(pp_ - bias[0]) + Math.abs(pm - bias[0]), Math.abs(yp - bias[1]) + Math.abs(ym - bias[1]), Math.abs(rp - bias[2]) + Math.abs(rm - bias[2])];
+  const acc = [[r(22), r(24)], [r(26), r(28)], [r(30), r(32)]];
+  const valid = den.every(x => x > 0) && speed2x > 0 && acc.every(([p, m]) => p - m > 0);
+  return { valid, gyro: den.map(x => x ? speed2x / x : 0), accel: acc.map(([p, m]) => [(p + m) / 2, 2 / (p - m || 1)]) };
+}
+
+async function setOutput(left, right, rgb) {
+  if (!dev) return;
+  led = rgb;
+  if (transport === 'bt' || transport === 'bt-basic') {
+    const d = new Uint8Array(77);
+    d[0] = 0xC0; d[2] = 0x03; d[5] = right; d[6] = left; d.set(rgb, 7);
+    const crc = crc32(new Uint8Array([0xA2, 0x11, ...d.slice(0, 73)]));
+    new DataView(d.buffer).setUint32(73, crc, true);
+    await dev.sendReport(0x11, d);
+  } else {
+    const d = new Uint8Array(31);
+    d[0] = 0x03; d[3] = right; d[4] = left; d.set(rgb, 5);
+    await dev.sendReport(0x05, d);
+  }
+}
+
+function batteryInfo(s) {
+  if (s?.batRaw == null) return null;
+  const n = s.batRaw;
+  if (s.cable) {
+    if (n < 10) return { pct: n * 10 + 5, txt: 'Cargando' };
+    if (n === 10) return { pct: 100, txt: 'Cargando' };
+    if (n === 11) return { pct: 100, txt: 'Carga completa' };
+    return { pct: null, txt: 'Error de carga reportado por el control' };
+  }
+  return { pct: Math.min(n * 10 + 5, 100), txt: 'Sin cable (descargando)' };
+}
+
+// ---- Session state ----
+let session = []; // array of controller results
+let cur = null;
+try { session = JSON.parse(localStorage.getItem('ds4-session') || '[]'); } catch { session = []; }
+const save = () => { try { localStorage.setItem('ds4-session', JSON.stringify(session)); } catch {} };
+function T(key, status, value, detail = '') { cur.tests[key] = { status, value: String(value), detail }; save(); }
+function E(key, name, status, text) { cur.evidence[key] = { name, status, text }; save(); }
+
+// ---- Remote: controller as input device ----
+let optionsSince = 0;
+let answer = null; // current yes/no handler
+function handleRemote(s, t) {
+  if (!step) return;
+  const opt = pressed(s, 'options');
+  if (opt && step.allowOptionsSkip !== false) {
+    if (!optionsSince) optionsSince = t;
+    else if (t - optionsSince > 1500) { optionsSince = 0; skip(); return; }
+  } else optionsSince = 0;
+  if (answer) {
+    const cross = pressed(s, 'cross'), circle = pressed(s, 'circle');
+    if ((cross || circle) && !answer.held) { answer.held = true; const a = answer; answer = null; a.fn(cross); }
+  }
+}
+// Arm a yes/no question; waits for both buttons released first so a held button doesn't auto-answer.
+function ask(fn) {
+  answer = { fn, held: true };
+  const release = () => { if (!answer) return; if (S && !pressed(S, 'cross') && !pressed(S, 'circle')) answer.held = false; else setTimeout(release, 50); };
+  release();
+}
+
+// ---- UI shell ----
+function showBanner(t, reconnect) {
+  const b = $('#banner'); b.textContent = t + ' '; b.style.display = 'block';
+  if (reconnect) { const btn = document.createElement('button'); btn.textContent = 'Reconectar'; btn.onclick = connect; b.appendChild(btn); }
+}
+function hideBanner() { $('#banner').style.display = 'none'; }
+function renderChips() {
+  $('#chips').innerHTML = session.map((c, i) => `<button class="chip" data-i="${i}" aria-label="${esc(c.label)}: ${c.verdict?.txt || 'en curso'}"><span class="dot ${c === cur && !c.verdict ? 'run' : c.verdict?.cls || ''}"></span>${esc(c.label)} ${{ pass: '✓', warn: '▲', fail: '✕', na: '—' }[c.verdict?.cls] || ''}</button>`).join('');
+  $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { const c = session[+b.dataset.i]; if (c.verdict) showReport(c); });
+}
+
+let step = null, stepIdx = -1, rafId = 0;
+function setStatus(h) { $('#status').innerHTML = h; }
+function setActions(list) {
+  const a = $('#actions'); a.innerHTML = '';
+  for (const [label, fn, primary] of list) { const b = document.createElement('button'); b.textContent = label; if (primary) b.className = 'primary'; b.onclick = fn; a.appendChild(b); }
+}
+function stdActions(extra = []) {
+  setActions([...extra, ...(step.finish ? [['Terminar con lo medido', () => { step.finish(); next(); }]] : []), ['Saltar paso', skip]]);
+}
+
+let registry = {}; // MAC -> { alias, model, board, fw, firstSeen, count, last }
+let storageOk = false;
+async function api(path, obj) {
+  try {
+    const r = await fetch(path, obj === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } catch { return null; }
+}
+// Two storage modes: 'server' (bin/server.py writes data/ files) or 'browser' (hosted page, localStorage only).
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+async function loadRegistry() {
+  const r = await api('/api/registry');
+  storageOk = !!r;
+  registry = r || lsGet('ds4-registry', {});
+}
+const saveRegistry = () => storageOk ? api('/api/registry', registry) : lsSet('ds4-registry', registry);
+function saveLog(rec) {
+  if (storageOk) return api('/api/log', rec);
+  lsSet('ds4-history', [...lsGet('ds4-history', []), rec].slice(-300)); // ponytail: capped to stay under localStorage quota
+}
+function downloadFile(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+let queue = null; // step indices left to run when completing missing tests
+const missingTests = c => TESTS.filter(([k]) => k !== 'battery_health' && c.tests[k]?.status === 'na').map(([k]) => k);
+
+function startController() {
+  queue = null;
+  cur = { label: `Control ${session.length + 1}`, date: new Date().toLocaleString('es'), identity: {}, tests: {}, evidence: {}, raw: {} };
+  session.push(cur); save();
+  runView(0);
+}
+
+// Re-runs only the steps whose tests ended as "No evaluado", keeping every other result.
+function resumeController(c) {
+  cur = c;
+  const missing = new Set(missingTests(c));
+  for (const k of missing) delete cur.tests[k];
+  delete cur.verdict;
+  queue = STEPS.map((_, i) => i).filter(i => (i === 0 && (!dev || transport !== 'usb')) || (STEPS[i].keys || []).some(k => missing.has(k)));
+  if (dev && transport === 'usb') { resetLink(LIMITS.usbGapMs); cur.identity.transport = 'usb'; }
+  save();
+  runView(queue.shift());
+}
+
+function runView(first) {
+  $('#view').innerHTML = $('#tplRun').innerHTML;
+  renderChips();
+  go(first);
+  cancelAnimationFrame(rafId);
+  const loop = () => { if (S && $('#pad')) updatePad(S); if (step?.draw && $('#cv')) step.draw($('#cv').getContext('2d')); rafId = requestAnimationFrame(loop); };
+  loop();
+}
+
+function go(i) {
+  step?.leave?.();
+  onReport = null; answer = null;
+  stepIdx = i; step = STEPS[i];
+  $('#progress').innerHTML = STEPS.map((st, j) => `<i class="${j < i ? 'done' : j === i ? 'cur' : ''}" title="${st.title}"></i>`).join('');
+  $('#progress').setAttribute('aria-valuenow', i + 1); $('#progress').setAttribute('aria-valuemax', STEPS.length);
+  $('#hint').hidden = step.allowOptionsSkip === false;
+  $('#stepN').textContent = queue ? `Completando pruebas faltantes · quedan ${queue.length + 1}` : `Paso ${i + 1} de ${STEPS.length}`;
+  $('#title').textContent = step.title;
+  $('#instr').innerHTML = step.instr;
+  setStatus(''); setActions([]);
+  document.querySelectorAll('#pad .k').forEach(k => k.classList.remove('done'));
+  const s = step;
+  s.enter();
+  if (step === s) $('#cv').hidden = !s.draw; // draw is assigned inside enter()
+}
+function next() {
+  if (queue) return queue.length ? go(queue.shift()) : finishController();
+  if (stepIdx < STEPS.length - 1) go(stepIdx + 1); else finishController();
+}
+function skip() {
+  for (const k of step.keys || []) if (!cur.tests[k]) T(k, 'na', 'No evaluado', 'Paso saltado. No cuenta como aprobado.');
+  next();
+}
+
+document.addEventListener('keydown', e => {
+  if (!step || e.target.tagName === 'INPUT') return;
+  if (e.key === 's' || e.key === 'S') skip();
+  else if (e.key === 'Enter' && answer) { const a = answer; answer = null; a.fn(true); }
+  else if (e.key === 'Escape' && answer) { const a = answer; answer = null; a.fn(false); }
+});
+
+navigator.hid?.addEventListener('disconnect', e => {
+  if (e.device !== dev) return;
+  if (link) link.disc++;
+  dev = null; S = null;
+  step?.onDisconnect?.();
+  if (!step?.onDisconnect && step) showBanner('Control desconectado. Vuelve a conectarlo y pulsa “Reconectar”.', true);
+});
+
+// ---- Controller drawing ----
+function updatePad(s) {
+  for (const [name, , fn] of BTN) { const el = $('#k-' + name); if (el && name !== 'l2' && name !== 'r2') el.classList.toggle('on', !!fn(s)); }
+  $('#k-l2').classList.toggle('on', pressed(s, 'l2')); $('#k-r2').classList.toggle('on', pressed(s, 'r2'));
+  $('#f-l2').setAttribute('height', s.l2 / 255 * 22); $('#f-l2').setAttribute('y', 28 - s.l2 / 255 * 22);
+  $('#f-r2').setAttribute('height', s.r2 / 255 * 22); $('#f-r2').setAttribute('y', 28 - s.r2 / 255 * 22);
+  $('#d-l').setAttribute('cx', 220 + (s.lx - 128) / 128 * 22); $('#d-l').setAttribute('cy', 225 + (s.ly - 128) / 128 * 22);
+  $('#d-r').setAttribute('cx', 380 + (s.rx - 128) / 128 * 22); $('#d-r').setAttribute('cy', 225 + (s.ry - 128) / 128 * 22);
+  $('#lightbar').setAttribute('fill', led.some(v => v) ? `rgb(${led.join(',')})` : 'var(--line)');
+  $('#touches').innerHTML = (s.touches || []).map(p => `<circle cx="${225 + p.x / 1920 * 150}" cy="${62 + p.y / 942 * 92}" r="7" fill="var(--accent)"/>`).join('');
+}
+function css(v) { return getComputedStyle(document.body).getPropertyValue(v).trim(); }
+function clear(ctx) { ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+function polar(ctx, cx, cy, R, st, x, y, label) {
+  const k = R / 128;
+  ctx.lineWidth = 2; ctx.strokeStyle = css('--line');
+  ctx.beginPath(); ctx.arc(cx, cy, 127 * k, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  ctx.strokeStyle = css('--pass'); ctx.beginPath(); ctx.arc(cx, cy, LIMITS.stickDrift.pass * k, 0, 7); ctx.stroke();
+  if (st) {
+    ctx.fillStyle = css('--accent') + '40'; ctx.strokeStyle = css('--accent'); ctx.beginPath();
+    st.forEach((r, i) => { const a = (i + 0.5) / st.length * Math.PI * 2; const px = cx + Math.cos(a) * r * k, py = cy + Math.sin(a) * r * k; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = css('--text'); ctx.beginPath(); ctx.arc(cx + (x - 128) * k, cy + (y - 128) * k, 8, 0, 7); ctx.fill();
+  ctx.fillStyle = css('--muted'); ctx.fillText(label, cx, cy + R + 28);
+}
+function bar(ctx, x, y, w, h, frac, color, label) {
+  ctx.fillStyle = css('--line'); ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = color; const f = Math.max(0, Math.min(1, frac)); ctx.fillRect(x, y + h * (1 - f), w, h * f);
+  ctx.fillStyle = css('--muted'); ctx.fillText(label, x + w / 2, y + h + 26);
+}
+
+// ---- Steps ----
+const sectorsOf = () => new Array(36).fill(0);
+const STEPS = [
+  { // 1. Connect USB
+    title: 'Conectar por USB',
+    instr: 'Conecta el control con un cable USB <b>de datos</b> y pulsa <b>Conectar</b>. En la ventana de Chrome elige “Wireless Controller”.',
+    enter() {
+      setActions([['Conectar', async () => {
+        if (!(await connect())) return;
+        resetLink(LIMITS.usbGapMs);
+        if (queue && cur.identity.mac && transport === 'usb') {
+          const p12 = body(await getFeature(0x12), 0x12, 16);
+          const mac = p12 && p12.byteLength >= 6 ? [5, 4, 3, 2, 1, 0].map(i => hex(p12.getUint8(i))).join(':') : null;
+          if (mac && mac !== cur.identity.mac) { showBanner(`Este parece otro control (MAC ${mac}, se esperaba ${cur.identity.mac}). Conecta ${cur.label}.`); return; }
+          cur.identity.transport = 'usb';
+        }
+        if (transport === 'bt' || transport === 'bt-basic') setStatus('Conectado por <b>Bluetooth</b>. Para la prueba completa conviene empezar por USB; puedes seguir igual.');
+        next();
+      }, true], ['Saltar paso', skip]]);
+    },
+  },
+  { // 2. Identity
+    title: 'Identidad del control',
+    instr: 'Leyendo información del control. No toques nada.',
+    async enter() {
+      setActions([]);
+      const id = cur.identity;
+      id.vid = hex(dev.vendorId, 4); id.pid = hex(dev.productId, 4);
+      id.model = MODELS[dev.productId] || `Desconocido (PID ${id.pid})`;
+      id.product = dev.productName;
+      id.transport = transport;
+      id.featureIds = [...new Set(dev.collections.flatMap(c => c.featureReports.map(r => r.reportId)))].map(n => hex(n)).join(' ');
+      if (transport === 'bt-basic') await enableFullBtMode();
+      setStatus('Leyendo calibración de sensores…');
+      imuCal = await readCalibration();
+      E('cal', 'Calibración de sensores (IMU)', !imuCal ? 'na' : imuCal.valid ? 'ok' : 'bad',
+        !imuCal ? 'No se pudo leer.' : imuCal.valid ? 'Valores de calibración plausibles.' : 'Calibración con valores nulos: típico de clones o placas dañadas.');
+      setStatus('Leyendo firmware…');
+      const a3 = body(await getFeature(0xA3), 0xA3, 49);
+      if (a3 && a3.byteLength >= 48) {
+        const dec = (o, n) => new TextDecoder().decode(new Uint8Array(a3.buffer, a3.byteOffset + o, n)).replace(/\0/g, '').trim();
+        id.buildDate = dec(0, 15); id.buildTime = dec(15, 16);
+        const hwMaj = a3.getUint16(0x20, true), hwMin = a3.getUint16(0x22, true);
+        id.hw = `${hex(hwMaj, 4)}:${hex(hwMin, 4)}`;
+        id.fw = `${hex(a3.getUint32(0x24, true), 4)}:${hex(a3.getUint16(0x28, true), 4)}`;
+        id.board = boardModel(hwMin);
+        E('fw', 'Informe de firmware (0xA3)', 'ok', 'Responde con el formato de Sony.');
+        const dateOk = /^[A-Z][a-z]{2} +\d{1,2} +\d{4}$/.test(id.buildDate) && /^\d{2}:\d{2}:\d{2}$/.test(id.buildTime);
+        E('date', 'Fecha de compilación del firmware', dateOk ? 'ok' : 'sus', dateOk ? `${id.buildDate} ${id.buildTime}` : `Formato inusual: “${id.buildDate} ${id.buildTime}”`);
+        E('board', 'Placa conocida', id.board ? 'ok' : 'sus', id.board ? id.board : `Revisión no catalogada (hw ${id.hw}).`);
+        if (id.board && MODELS[dev.productId] && dev.productId !== 0x0BA0) {
+          const isV1Board = V1_BOARDS.includes(id.board);
+          const coherent = isV1Board === (dev.productId === 0x05C4);
+          E('boardpid', 'Placa coherente con el modelo', coherent ? 'ok' : 'sus', coherent ? `${id.board} corresponde a ${dev.productId === 0x05C4 ? 'V1' : 'V2'}.` : `${id.board} no corresponde a ${id.model}.`);
+        }
+        setStatus('Leyendo dirección MAC…');
+        const p12 = body(await getFeature(0x12), 0x12, 16);
+        if (p12 && p12.byteLength >= 15) {
+          const mac = o => [5, 4, 3, 2, 1, 0].map(i => hex(p12.getUint8(o + i))).join(':');
+          id.mac = mac(0); id.hostMac = mac(9);
+        }
+        const r81 = await getFeature(0x81);
+        E('r81', 'Respuesta a consulta interna de Sony (0x81)', r81 ? 'ok' : 'bad', r81 ? 'Responde como un control Sony.' : 'No responde: indicador usado por dualshock.tools para detectar clones.');
+        const r86 = body(await getFeature(0x86), 0x86);
+        if (r86) id.pcba = [...new Uint8Array(r86.buffer, r86.byteOffset, r86.byteLength)].map(b => hex(b)).join('');
+      } else {
+        E('fw', 'Informe de firmware (0xA3)', 'bad', 'No responde o formato incorrecto. Fuerte indicio de clon.');
+        id.note = 'Se omitieron lecturas adicionales porque el firmware no respondió.';
+      }
+      const official = dev.vendorId === SONY_VID && !!MODELS[dev.productId];
+      E('vidpid', 'VID/PID de Sony', official ? 'ok' : 'bad', `${id.vid}:${id.pid}. Los clones suelen copiarlo; por sí solo no prueba nada.`);
+      const bat = batteryInfo(S);
+      if (bat) cur.raw.usbBattery = bat;
+      setStatus(`<dl class="kv">
+        <dt>Modelo</dt><dd>${esc(id.model)}</dd>
+        <dt>Placa</dt><dd>${esc(id.board || 'n/d')}</dd>
+        <dt>Firmware</dt><dd>${esc(id.fw || 'n/d')} ${id.buildDate ? '· ' + esc(id.buildDate) : ''}</dd>
+        <dt>Hardware</dt><dd>${esc(id.hw || 'n/d')}</dd>
+        <dt>MAC</dt><dd>${esc(id.mac || 'n/d')}</dd>
+        <dt>Batería</dt><dd>${bat ? `${bat.pct ?? '?'}% · ${bat.txt}` : 'n/d'}</dd></dl>`);
+      const known = id.mac && registry[id.mac];
+      if (known) {
+        cur.label = known.alias;
+        $('#instr').innerHTML = `Reconocido: <b>${esc(known.alias)}</b> · probado ${known.count || 0} ${known.count === 1 ? 'vez' : 'veces'}${known.last ? `, último estado: ${esc(known.last.verdict.txt)} (${esc(known.last.date)})` : ''}.<br>Pulsa ✕ (o Enter) para continuar.`;
+      } else {
+        $('#instr').innerHTML = id.mac
+          ? `Control nuevo. Ponle un nombre para reconocerlo siempre:<br><input id="alias" placeholder="Ej. Verde camuflado" style="font:inherit;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--text);width:100%;margin-top:8px">`
+          : 'No se pudo leer la MAC (conéctalo por USB para identificarlo y guardar su historial). Pulsa ✕ para continuar.';
+      }
+      const proceed = () => {
+        const alias = $('#alias')?.value.trim();
+        if (id.mac) {
+          const e = registry[id.mac] || (registry[id.mac] = { firstSeen: new Date().toISOString(), count: 0 });
+          if (alias) e.alias = alias;
+          e.alias ||= cur.label;
+          Object.assign(e, { model: id.model, board: id.board || null, fw: id.fw || null });
+          cur.label = e.alias; saveRegistry(); renderChips();
+        }
+        next();
+      };
+      setActions([['Continuar', proceed, true]]);
+      $('#alias')?.focus();
+      ask(proceed);
+    },
+  },
+  { // 3. Rest
+    title: 'Reposo: deriva y ruido',
+    instr: 'Deja el control <b>sobre la mesa</b> y no lo toques. Medimos 3 segundos.',
+    keys: ['l_drift', 'l_noise', 'r_drift', 'r_noise', 'accel'],
+    enter() {
+      let phase = 'wait', t0 = 0, buf;
+      const restart = (t, msg) => { phase = 'wait'; t0 = t; if (msg) setStatus(msg); };
+      stdActions();
+      onReport = (s, t) => {
+        if (!t0) t0 = t;
+        if (phase === 'wait') {
+          setStatus(`Preparando… <b>${Math.ceil((2000 - (t - t0)) / 1000)}</b>`);
+          if (t - t0 > 2000) { phase = 'cap'; t0 = t; buf = { lx: [], ly: [], rx: [], ry: [], l2: [], r2: [], g: [[], [], []], a: [], ref: s.aMag }; }
+          return;
+        }
+        const moved = (s.full && (Math.abs(s.aMag - buf.ref) > 0.12 || s.gyro.some(v => Math.abs(v) > 25))) ||
+          Math.hypot(s.lx - 128, s.ly - 128) > 50 || Math.hypot(s.rx - 128, s.ry - 128) > 50;
+        if (moved) return restart(t, 'Se movió. Volvemos a empezar.');
+        for (const k of ['lx', 'ly', 'rx', 'ry', 'l2', 'r2']) buf[k].push(s[k]);
+        if (s.full) { s.gyro.forEach((v, i) => buf.g[i].push(v)); buf.a.push(s.aMag); }
+        setStatus(`Midiendo… <b>${Math.ceil((3000 - (t - t0)) / 1000)}</b>`);
+        if (t - t0 >= 3000) { onReport = null; evalRest(buf); setStatus('Listo.'); setTimeout(next, 500); }
+      };
+    },
+  },
+  { // 4. Buttons
+    title: 'Botones',
+    instr: 'Pulsa <b>todos</b> los botones: cara, cruceta, L1/R1/L2/R2, L3/R3 (hundir sticks), Share, Options, PS y el clic del touchpad.',
+    keys: ['buttons'], allowOptionsSkip: false,
+    enter() {
+      const done = new Set();
+      const show = () => {
+        const missing = BTN.filter(b => !done.has(b[0])).map(b => b[1]);
+        setStatus(`<b>${done.size}/${BTN.length}</b>${missing.length ? ' · Faltan: ' + missing.join(', ') : ''}`);
+      };
+      this.finish = () => {
+        const missing = BTN.filter(b => !done.has(b[0])).map(b => b[1]);
+        T('buttons', missing.length ? 'fail' : 'pass', `${done.size}/${BTN.length}`, missing.length ? 'No respondieron: ' + missing.join(', ') : 'Todos responden.');
+      };
+      show();
+      setActions([['Terminar', () => {
+        const missing = BTN.filter(b => !done.has(b[0])).map(b => b[1]);
+        if (!missing.length) { this.finish(); return next(); }
+        setStatus(`¿Seguro? <b>${missing.join(', ')}</b> se marcarán como falla.`);
+        setActions([['Seguir probando', () => { show(); }, true], ['Marcar como falla', () => { this.finish(); next(); }], ['Saltar paso', skip]]);
+      }], ['Saltar paso', skip]]);
+      onReport = s => {
+        let changed = false;
+        for (const [name, , fn] of BTN) if (fn(s) && !done.has(name)) { done.add(name); $('#k-' + name)?.classList.add('done'); changed = true; }
+        if (changed) { show(); if (done.size === BTN.length) { this.finish(); onReport = null; setTimeout(next, 600); } }
+      };
+    },
+  },
+  { // 5. Triggers
+    title: 'Gatillos L2 / R2',
+    instr: 'Aprieta <b>L2 y R2 lentamente hasta el fondo</b> y suéltalos.',
+    keys: ['triggers'],
+    enter() {
+      const m = { l2: [255, 0], r2: [255, 0] };
+      this.finish = () => {
+        const rest = cur.raw.trigRest ?? Math.max(m.l2[0], m.r2[0]);
+        const maxV = Math.min(m.l2[1], m.r2[1]);
+        const st = worst(gradeLow(rest, LIMITS.trigRest), gradeHigh(maxV, LIMITS.trigMax));
+        T('triggers', st, `máx L2 ${m.l2[1]} · R2 ${m.r2[1]}`, `Reposo ${rest.toFixed(0)} (ideal ≤${LIMITS.trigRest.pass}) · Máximo ideal ≥${LIMITS.trigMax.pass} de 255.`);
+      };
+      this.draw = ctx => { clear(ctx); bar(ctx, 340, 40, 120, 420, (S?.l2 || 0) / 255, css('--accent'), `L2 ${S?.l2 ?? 0} (máx ${m.l2[1]})`); bar(ctx, 580, 40, 120, 420, (S?.r2 || 0) / 255, css('--accent'), `R2 ${S?.r2 ?? 0} (máx ${m.r2[1]})`); };
+      stdActions();
+      onReport = s => {
+        for (const k of ['l2', 'r2']) { m[k][0] = Math.min(m[k][0], s[k]); m[k][1] = Math.max(m[k][1], s[k]); }
+        if (m.l2[1] >= LIMITS.trigMax.pass && m.r2[1] >= LIMITS.trigMax.pass && s.l2 < 10 && s.r2 < 10) { onReport = null; this.finish(); setTimeout(next, 400); }
+      };
+    },
+  },
+  { // 6. Stick rotation
+    title: 'Sticks: rango y circularidad',
+    instr: 'Gira <b>cada stick pegado al borde</b>, 3 vueltas lentas. Puedes girar los dos a la vez.',
+    keys: ['l_range', 'l_circ', 'r_range', 'r_circ'],
+    enter() {
+      const sec = { l: sectorsOf(), r: sectorsOf() };
+      const t0 = performance.now();
+      this.finish = () => {
+        for (const side of ['l', 'r']) {
+          const a = sec[side];
+          const minR = Math.min(...a), med = median(a);
+          const circ = mean(a.map(r => Math.abs(r - med))) / 127 * 100;
+          T(side + '_range', gradeHigh(minR, LIMITS.stickRange), `${minR.toFixed(0)} / 127`, `Radio mínimo alcanzado en el peor sector · ideal ≥${LIMITS.stickRange.pass}.`);
+          T(side + '_circ', minR < 60 ? 'fail' : gradeLow(circ, LIMITS.stickCirc), `${circ.toFixed(1)} %`, `Desviación media respecto del círculo · ideal ≤${LIMITS.stickCirc.pass} %.`);
+        }
+      };
+      this.draw = ctx => { clear(ctx); if (!S) return; polar(ctx, 260, 250, 210, sec.l, S.lx, S.ly, 'Stick izquierdo'); polar(ctx, 780, 250, 210, sec.r, S.rx, S.ry, 'Stick derecho'); };
+      stdActions();
+      onReport = s => {
+        for (const [side, x, y] of [['l', s.lx, s.ly], ['r', s.rx, s.ry]]) {
+          const dx = x - 128, dy = y - 128, r = Math.hypot(dx, dy);
+          if (r < 60) continue;
+          const i = Math.floor(((Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 36) % 36;
+          sec[side][i] = Math.max(sec[side][i], r);
+        }
+        const covered = side => sec[side].filter(r => r >= LIMITS.stickRange.warn).length;
+        setStatus(`Izquierdo <b>${covered('l')}/36</b> sectores · Derecho <b>${covered('r')}/36</b>`);
+        if (covered('l') === 36 && covered('r') === 36 && performance.now() - t0 > 4000) { onReport = null; this.finish(); setTimeout(next, 600); }
+      };
+    },
+  },
+  { // 7. Return to center
+    title: 'Retorno al centro',
+    instr: 'Empuja un stick hasta el borde y <b>suéltalo de golpe</b>. 3 veces cada stick.',
+    keys: ['l_return', 'r_return'],
+    enter() {
+      const st = { l: { armed: false, vals: [] }, r: { armed: false, vals: [] } };
+      this.finish = () => {
+        for (const side of ['l', 'r']) {
+          const v = st[side].vals;
+          if (!v.length) { T(side + '_return', 'na', 'No evaluado', 'Sin sueltas registradas.'); continue; }
+          const w = Math.max(...v);
+          T(side + '_return', gradeLow(w, LIMITS.stickReturn), w.toFixed(0), `Desvío 0,5 s después de soltar (peor de ${v.length}) · ideal ≤${LIMITS.stickReturn.pass}. Valores: ${v.join(', ')}`);
+        }
+      };
+      this.draw = ctx => { clear(ctx); if (!S) return; polar(ctx, 260, 250, 210, null, S.lx, S.ly, `Izq: ${st.l.vals.join(' · ') || '—'}`); polar(ctx, 780, 250, 210, null, S.rx, S.ry, `Der: ${st.r.vals.join(' · ') || '—'}`); };
+      stdActions();
+      const show = () => setStatus(`Izquierdo <b>${st.l.vals.length}/3</b> · Derecho <b>${st.r.vals.length}/3</b>`);
+      show();
+      onReport = s => {
+        for (const [side, kx, ky] of [['l', 'lx', 'ly'], ['r', 'rx', 'ry']]) {
+          const o = st[side], r = Math.hypot(s[kx] - 128, s[ky] - 128);
+          if (r >= 100) o.armed = true;
+          else if (o.armed && r < 40 && o.vals.length < 3) {
+            o.armed = false;
+            setTimeout(() => {
+              if (!S) return;
+              o.vals.push(Math.max(Math.abs(S[kx] - 128), Math.abs(S[ky] - 128)));
+              show();
+              if (st.l.vals.length >= 3 && st.r.vals.length >= 3 && onReport) { onReport = null; this.finish(); setTimeout(next, 600); }
+            }, 500);
+          }
+        }
+      };
+    },
+  },
+  { // 8. Touchpad
+    title: 'Panel táctil',
+    instr: 'Desliza un dedo por <b>toda la superficie</b> del touchpad. Después toca con <b>dos dedos</b> a la vez.',
+    keys: ['touchpad'],
+    enter() {
+      const cells = new Set(); let two = false, outOfRange = false;
+      if (!S?.full) { T('touchpad', 'na', 'No disponible', 'El modo de conexión actual no envía datos del touchpad.'); return next(); }
+      this.finish = () => {
+        const cov = cells.size / 32 * 100;
+        T('touchpad', two ? gradeHigh(cov, LIMITS.touchCover) : worst(gradeHigh(cov, LIMITS.touchCover), 'warn'), `${cov.toFixed(0)} % ${two ? '· 2 dedos ✓' : '· 2 dedos ✗'}`, `Cobertura de la superficie · ideal ≥${LIMITS.touchCover.pass} % y detección multitáctil.`);
+        E('touch', 'Coordenadas del touchpad', outOfRange ? 'sus' : 'ok', outOfRange ? 'Coordenadas fuera del rango de Sony (1920×942).' : 'Dentro del rango de Sony (1920×942).');
+      };
+      this.draw = ctx => {
+        clear(ctx);
+        const W = 960, H = 471, x0 = 40, y0 = 40;
+        for (let i = 0; i < 32; i++) { const cx = i % 8, cy = Math.floor(i / 8); ctx.fillStyle = cells.has(i) ? css('--pass') + '80' : css('--line'); ctx.fillRect(x0 + cx * W / 8 + 2, y0 + cy * H / 4 + 2, W / 8 - 4, H / 4 - 4); }
+        for (const p of S?.touches || []) { ctx.fillStyle = css('--accent'); ctx.beginPath(); ctx.arc(x0 + p.x / 1920 * W, y0 + p.y / 942 * H, 16, 0, 7); ctx.fill(); }
+        ctx.fillStyle = css('--muted'); ctx.fillText(two ? 'Dos dedos detectados ✓' : 'Falta: tocar con dos dedos', 520, 540);
+      };
+      stdActions();
+      onReport = s => {
+        for (const p of s.touches) {
+          if (p.x > 1920 || p.y > 942) outOfRange = true;
+          cells.add(Math.min(7, Math.floor(p.x / 240)) + Math.min(3, Math.floor(p.y / 235.5)) * 8);
+        }
+        if (s.touches.length === 2) two = true;
+        setStatus(`Cobertura <b>${Math.round(cells.size / 32 * 100)} %</b> · ${two ? 'dos dedos ✓' : 'dos dedos pendiente'}`);
+        if (cells.size / 32 * 100 >= LIMITS.touchCover.pass && two) { onReport = null; this.finish(); setTimeout(next, 500); }
+      };
+    },
+  },
+  { // 9. Motion
+    title: 'Giroscopio y acelerómetro',
+    instr: 'Toma el control y <b>gíralo rápido</b> en los tres ejes: inclínalo adelante/atrás, gíralo como volante y como pomo de puerta.',
+    keys: ['gyro'],
+    enter() {
+      if (!S?.full) { T('gyro', 'na', 'No disponible', 'El modo de conexión actual no envía datos de sensores.'); return next(); }
+      const peak = [0, 0, 0];
+      const names = ['Cabeceo', 'Giro', 'Alabeo'];
+      this.finish = () => {
+        const lo = Math.min(...peak);
+        const motion = gradeHigh(lo, LIMITS.gyroMotion);
+        const rest = cur.raw.gyroRestStatus || 'na';
+        T('gyro', rest === 'na' ? motion : worst(motion, rest), `picos ${peak.map(v => v.toFixed(0)).join(' / ')} °/s`,
+          `Cada eje debe superar ${LIMITS.gyroMotion.pass} °/s al girar. ${cur.raw.gyroRestTxt || ''}${imuCal?.valid ? '' : ' (Sin calibración válida: escala aproximada.)'}`);
+      };
+      this.draw = ctx => { clear(ctx); peak.forEach((p, i) => bar(ctx, 200 + i * 260, 40, 120, 420, Math.abs(S?.gyro?.[i] || 0) / 400, p >= LIMITS.gyroMotion.pass ? css('--pass') : css('--accent'), `${names[i]} ${p.toFixed(0)}°/s`)); };
+      stdActions();
+      onReport = s => {
+        s.gyro.forEach((v, i) => peak[i] = Math.max(peak[i], Math.abs(v)));
+        setStatus(names.map((n, i) => `${n} <b>${peak[i] >= LIMITS.gyroMotion.pass ? '✓' : peak[i].toFixed(0)}</b>`).join(' · '));
+        if (peak.every(p => p >= LIMITS.gyroMotion.pass)) { onReport = null; this.finish(); setTimeout(next, 500); }
+      };
+    },
+  },
+  { // 10. Rumble
+    title: 'Vibración',
+    instr: 'Sostén el control con las dos manos.',
+    keys: ['rumble_l', 'rumble_r'],
+    enter() {
+      const run = async (key, side) => {
+        $('#instr').innerHTML = `Vibrando el lado <b>${side === 'l' ? 'izquierdo (motor grande)' : 'derecho (motor pequeño)'}</b>… ¿Lo sentiste? <b>✕ Sí · ○ No</b>`;
+        await setOutput(side === 'l' ? 160 : 0, side === 'r' ? 160 : 0, led).catch(() => {});
+        await sleep(1000);
+        await setOutput(0, 0, led).catch(() => {});
+        if (step !== STEPS[9]) return false; // step was skipped while vibrating
+        $('#instr').innerHTML = `¿Vibró el lado <b>${side === 'l' ? 'izquierdo' : 'derecho'}</b>? <b>✕ Sí · ○ No</b>`;
+        return new Promise(res => {
+          setActions([['Sí, vibró', () => { answer = null; res(true); }, true], ['No', () => { answer = null; res(false); }], ['Repetir', () => { answer = null; res(null); }], ['Saltar paso', skip]]);
+          ask(res);
+        });
+      };
+      (async () => {
+        for (const [key, side] of [['rumble_l', 'l'], ['rumble_r', 'r']]) {
+          let r; do { r = await run(key, side); if (step !== STEPS[9]) return; } while (r === null);
+          T(key, r ? 'pass' : 'fail', r ? 'Vibra' : 'No vibra', 'Confirmado por el usuario.');
+        }
+        next();
+      })();
+    },
+    leave() { setOutput(0, 0, led).catch(() => {}); },
+  },
+  { // 11. Lightbar
+    title: 'Barra LED',
+    instr: 'Mira la barra de luz del control. Debe pasar por <b>rojo, verde, azul y blanco</b>. ¿Coincide? <b>✕ Sí · ○ No</b>',
+    keys: ['lightbar'],
+    enter() {
+      const colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]];
+      let i = 0;
+      const tick = () => setOutput(0, 0, colors[i++ % 4]).catch(() => {});
+      tick(); this.timer = setInterval(tick, 800);
+      const done = ok => { T('lightbar', ok ? 'pass' : 'fail', ok ? 'Correcta' : 'Falla', 'Confirmado por el usuario.'); next(); };
+      setActions([['Sí, coincide', () => done(true), true], ['No', () => done(false)], ['Saltar paso', skip]]);
+      ask(done);
+    },
+    leave() { clearInterval(this.timer); setOutput(0, 0, [0, 0, 40]).catch(() => {}); },
+  },
+  { // 12. Bluetooth connect
+    title: 'Cambiar a Bluetooth',
+    instr: `<ol style="padding-left:20px;margin:0">
+      <li><b>Desconecta el cable USB.</b></li>
+      <li>Si es la primera vez: mantén <b>Share + PS</b> ~3 s hasta que la luz parpadee rápido y emparéjalo en <b>Ajustes del Sistema › Bluetooth</b>.</li>
+      <li>Pulsa <b>Conectar Bluetooth</b> y elige el control.</li></ol>
+      <p class="detail">Nota: emparejarlo con la Mac lo desvincula de la PS4 con la que estaba emparejado. Para revincularlo basta conectarlo por cable a la PS4 y pulsar PS.</p>`,
+    keys: ['bt'],
+    enter() {
+      evalUsb();
+      link = null;
+      setStatus(dev ? 'Esperando que desconectes el cable…' : 'Cable desconectado ✓');
+      this.onDisconnect = () => setStatus('Cable desconectado ✓. Ahora empareja/conecta por Bluetooth.');
+      setActions([['Conectar Bluetooth', async () => {
+        if (!(await connect())) return;
+        if (transport === 'usb') { setStatus('Sigue conectado por <b>USB</b>. Desconecta el cable y vuelve a intentarlo.'); return; }
+        resetLink(LIMITS.btGapMs);
+        if (transport === 'bt-basic') await enableFullBtMode();
+        if (!imuCal) imuCal = await readCalibration();
+        await setOutput(0, 0, [0, 0, 40]).catch(() => {});
+        next();
+      }, true], ['Omitir Bluetooth', skip]]);
+    },
+  },
+  { // 13. Bluetooth stability
+    title: 'Estabilidad Bluetooth',
+    instr: 'Mueve los sticks y aléjate un poco de la Mac durante <b>20 segundos</b>.',
+    keys: ['bt'],
+    enter() {
+      if (cur.tests.bt) return next(); // Bluetooth was skipped
+      const t0 = performance.now();
+      resetLink(LIMITS.btGapMs);
+      this.onDisconnect = () => { evalBt(true); showBanner('Se desconectó el Bluetooth durante la prueba.'); next(); };
+      this.finish = () => evalBt(false);
+      stdActions();
+      this.draw = ctx => {
+        clear(ctx);
+        const el = (performance.now() - t0) / 1000;
+        const hz = link?.n / Math.max(0.001, (link.last - link.t0) / 1000);
+        bar(ctx, 200, 40, 640, 40, 1, css('--line'), '');
+        ctx.fillStyle = css('--accent'); ctx.fillRect(200, 40, 640 * Math.min(1, el / 20), 40);
+        ctx.fillStyle = css('--text'); ctx.font = '40px system-ui';
+        ctx.fillText(`${isFinite(hz) ? hz.toFixed(0) : 0} reportes/s`, 520, 200);
+        ctx.font = '26px system-ui'; ctx.fillStyle = css('--muted');
+        ctx.fillText(`Cortes > ${LIMITS.btGapMs} ms: ${link?.big ?? 0} · Mayor pausa: ${(link?.maxGap ?? 0).toFixed(0)} ms`, 520, 270);
+        ctx.fillText(link?.saw11 ? 'Modo completo (0x11) ✓' : 'Modo reducido', 520, 320);
+      };
+      this.timer = setInterval(() => { if (performance.now() - t0 >= 20000) { clearInterval(this.timer); evalBt(false); next(); } }, 250);
+    },
+    leave() { clearInterval(this.timer); },
+  },
+];
+
+function boardModel(hwMinor) {
+  const a = hwMinor >> 8;
+  if (a === 0x31) return 'JDM-001';
+  if (a === 0x43) return 'JDM-011';
+  if (a === 0x54) return 'JDM-030';
+  if (a >= 0x64 && a <= 0x74) return 'JDM-040';
+  if ((a > 0x80 && a < 0x84) || a === 0x93) return 'JDM-020';
+  if (a === 0xA4 || a === 0x90 || a === 0xA0) return 'JDM-050';
+  if (a === 0xB0 || a === 0xB4) return 'JDM-055';
+  return null;
+}
+
+function evalRest(b) {
+  for (const [side, kx, ky] of [['l', 'lx', 'ly'], ['r', 'rx', 'ry']]) {
+    const mx = mean(b[kx]), my = mean(b[ky]);
+    const off = Math.max(Math.abs(mx - 128), Math.abs(my - 128));
+    const noise = Math.max(pp(b[kx]), pp(b[ky]));
+    const dz = Math.ceil((off + noise) / 127 * 100);
+    T(side + '_drift', gradeLow(off, LIMITS.stickDrift), off.toFixed(1), `Centro (${mx.toFixed(1)}, ${my.toFixed(1)}), ideal 128 · aprobado ≤${LIMITS.stickDrift.pass}. Zona muerta recomendada ≈ ${dz} %.`);
+    T(side + '_noise', gradeLow(noise, LIMITS.stickNoise), noise.toFixed(0), `Variación pico a pico en reposo · aprobado ≤${LIMITS.stickNoise.pass}.`);
+  }
+  cur.raw.trigRest = Math.max(mean(b.l2), mean(b.r2));
+  if (b.a.length) {
+    const mag = mean(b.a), err = Math.abs(mag - 1);
+    T('accel', gradeLow(err, LIMITS.accelErr), `${mag.toFixed(2)} g`, `En reposo debe medir ≈1 g (±${LIMITS.accelErr.pass}).${imuCal?.valid ? '' : ' Sin calibración válida: escala aproximada.'}`);
+    const means = b.g.map(a => Math.abs(mean(a))), stds = b.g.map(std);
+    const stuck = b.g.some(a => pp(a) === 0);
+    const st = stuck ? 'fail' : worst(gradeLow(Math.max(...means), LIMITS.gyroRestMean), gradeLow(Math.max(...stds), LIMITS.gyroRestStd));
+    cur.raw.gyroRestStatus = st;
+    cur.raw.gyroRestTxt = stuck ? 'Un eje no varía nada en reposo (posible sensor muerto). ' : `Reposo: desvío ${Math.max(...means).toFixed(1)} °/s, ruido ${Math.max(...stds).toFixed(2)} °/s.`;
+  } else {
+    T('accel', 'na', 'No disponible', 'El modo de conexión no envía sensores.');
+  }
+}
+
+function evalUsb() {
+  if (cur.tests.usb) return;
+  if (!link || cur.identity.transport !== 'usb') { T('usb', 'na', 'No evaluado', 'No se probó por USB.'); T('charging', 'na', 'No evaluado', ''); return; }
+  const secs = (link.last - link.t0) / 1000, hz = link.n / Math.max(0.001, secs), gapPct = link.big / Math.max(1, link.n) * 100;
+  T('usb', link.disc ? 'fail' : gradeLow(gapPct, LIMITS.usbGapPct), `${hz.toFixed(0)} Hz · ${link.disc} desconexiones`, `${secs.toFixed(0)} s monitoreados. Pausas > ${LIMITS.usbGapMs} ms: ${gapPct.toFixed(2)} %. Mayor pausa ${link.maxGap.toFixed(0)} ms.`);
+  const bat = cur.raw.usbBattery;
+  T('charging', bat?.txt?.startsWith('Carga') ? 'pass' : bat?.txt?.startsWith('Error') ? 'fail' : 'fail', bat ? `${bat.pct ?? '?'}% · ${bat.txt}` : 'n/d', 'Con cable el control debe indicar que carga. Si no, revisa cable/puerto micro-USB.');
+}
+
+function evalBt(disconnected) {
+  if (!link) return;
+  const secs = Math.max(0.001, (link.last - link.t0) / 1000), hz = link.n / secs, gapPct = link.big / Math.max(1, link.n) * 100;
+  const st = disconnected ? 'fail' : worst(gradeHigh(hz, LIMITS.btHz), gradeLow(gapPct, LIMITS.btGapPct));
+  T('bt', st, `${hz.toFixed(0)} Hz${disconnected ? ' · se desconectó' : ''}`, `${secs.toFixed(0)} s. Pausas > ${LIMITS.btGapMs} ms: ${gapPct.toFixed(1)} %. Mayor pausa ${link.maxGap.toFixed(0)} ms.`);
+  E('bt11', 'Modo Bluetooth completo (0x11)', link.saw11 ? 'ok' : 'sus', link.saw11 ? 'Cambia al reporte completo como un control Sony.' : 'No cambió al reporte completo. Algunos clones nunca lo hacen (no verificado en macOS).');
+  const bat = batteryInfo(S);
+  if (bat) cur.raw.btBattery = bat;
+  link = null;
+}
+
+function finishController() {
+  step?.leave?.(); step = null; onReport = null;
+  if (queue && link && transport === 'usb') evalUsb();
+  queue = null;
+  const bat = cur.raw.btBattery || cur.raw.usbBattery;
+  T('battery', !bat ? 'na' : bat.pct != null && bat.pct < 20 ? 'warn' : 'pass', bat ? `${bat.pct ?? '?'}% · ${bat.txt}` : 'n/d', 'Nivel de carga actual. NO indica la salud de la batería.');
+  T('battery_health', 'na', 'No medible', 'El control no reporta capacidad ni ciclos. Solo se estima con una prueba de descarga completa (~5–8 h con luz baja es normal en uno sano).');
+  for (const [k] of TESTS) if (!cur.tests[k]) T(k, 'na', 'No evaluado', '');
+  cur.verdict = verdict(cur);
+  recordTest(cur);
+  save();
+  if (dev) setOutput(0, 0, [0, 0, 0]).catch(() => {});
+  showReport(cur);
+}
+
+function evidenceLevel(c) {
+  const ev = Object.values(c.evidence);
+  if (ev.some(e => e.status === 'bad')) return { lvl: 'alta', cls: 'fail' };
+  if (ev.some(e => e.status === 'sus')) return { lvl: 'media', cls: 'warn' };
+  if (['fw', 'r81', 'cal'].every(k => c.evidence[k]?.status === 'ok')) return { lvl: 'baja', cls: 'pass' };
+  return { lvl: 'insuficiente', cls: 'na' };
+}
+
+function verdict(c) {
+  const crit = TESTS.filter(t => t[2] === 'crit').map(([k, n]) => ({ k, n, ...c.tests[k] }));
+  const sec = TESTS.filter(t => t[2] === 'sec').map(([k, n]) => ({ k, n, ...c.tests[k] }));
+  const ev = evidenceLevel(c);
+  const list = a => a.map(t => `${t.n} (${t.value})`).join('; ');
+  const cf = crit.filter(t => t.status === 'fail'), cw = crit.filter(t => t.status === 'warn'), cn = crit.filter(t => t.status === 'na');
+  const sf = sec.filter(t => t.status === 'fail');
+  if (cf.length) return { txt: 'Con fallas', cls: 'fail', why: 'Falla en: ' + list(cf) };
+  if (cn.length >= 2) return { txt: 'Incompleto', cls: 'na', why: `Faltan ${cn.length} pruebas clave. Revisa la lista de componentes.` };
+  if (cw.length || sf.length || ev.lvl === 'alta') return { txt: 'Funciona con detalles', cls: 'warn', why: [cw.length && 'Desgaste o desvío: ' + list(cw), sf.length && 'Fallas menores: ' + list(sf), ev.lvl === 'alta' && 'Posible imitación'].filter(Boolean).join(' · ') };
+  const secNa = sec.filter(t => t.status === 'na');
+  return { txt: 'Buen estado', cls: 'pass', why: 'Todo lo probado está dentro de rango' + ([...cn, ...secNa].length ? ` (sin probar: ${[...cn, ...secNa].map(t => t.n).join(', ')})` : '') + '.' };
+}
+
+// ---- History & summary (stored by bin/server.py in data/) ----
+function recordTest(c) {
+  const rec = { date: new Date().toISOString(), label: c.label, mac: c.identity.mac || null, identity: c.identity, verdict: c.verdict,
+    authenticity: EV_TXT[evidenceLevel(c).lvl], tests: c.tests, evidence: c.evidence };
+  saveLog(rec);
+  if (c.identity.mac) {
+    const e = registry[c.identity.mac] || (registry[c.identity.mac] = { alias: c.label, firstSeen: rec.date, count: 0 });
+    e.count = (e.count || 0) + 1;
+    e.last = { ...rec, date: c.date };
+    saveRegistry();
+  }
+  if (storageOk) api('/api/summary', { markdown: summaryMarkdown() });
+}
+
+function summaryMarkdown() {
+  const rows = Object.entries(registry).filter(([, e]) => e.last);
+  const lines = [
+    '# Estado de mis controles DualShock 4',
+    '',
+    `Generado: ${new Date().toLocaleString('es')}. Herramienta de diagnóstico local de solo lectura (WebHID).`,
+    'Escalas: sticks y gatillos de 0 a 255 (centro de los sticks = 128). Estados: Aprobado / Revisar / Falla / No evaluado.',
+    `Umbrales de sticks: deriva aprobada ≤${LIMITS.stickDrift.pass} (revisar ≤${LIMITS.stickDrift.warn}), ruido ≤${LIMITS.stickNoise.pass}, circularidad ≤${LIMITS.stickCirc.pass} %, rango ≥${LIMITS.stickRange.pass}, retorno al centro ≤${LIMITS.stickReturn.pass}.`,
+    'La autenticidad se basa en evidencias técnicas (firmware 0xA3, informe 0x81, calibración IMU, placa), no es una certeza.',
+    '',
+    '| Control | Estado | Modelo | Placa | Autenticidad | Veces probado | Última prueba |',
+    '|---|---|---|---|---|---|---|',
+    ...rows.map(([mac, e]) => `| ${e.alias} | ${e.last.verdict.txt} | ${e.model || 'n/d'} | ${e.board || 'n/d'} | ${e.last.authenticity} | ${e.count} | ${e.last.date} |`),
+  ];
+  for (const [mac, e] of rows) {
+    const l = e.last;
+    lines.push('', `## ${e.alias}: ${l.verdict.txt}`, '', `- MAC: ${mac}`, `- Modelo: ${e.model || 'n/d'} · Placa: ${e.board || 'n/d'} · Firmware: ${e.fw || 'n/d'}`,
+      `- Resumen: ${l.verdict.why}`, `- Autenticidad: ${l.authenticity}`, '', '| Prueba | Medido | Estado | Detalle |', '|---|---|---|---|');
+    for (const [k, name] of TESTS) {
+      const t = l.tests[k]; if (!t) continue;
+      lines.push(`| ${name} | ${t.value} | ${STATUS_TXT[t.status]} | ${(t.detail || '').replace(/\|/g, '/')} |`);
+    }
+  }
+  if (!rows.length) lines.push('', 'Aún no hay controles probados.');
+  return lines.join('\n') + '\n';
+}
+
+const exportSummary = () => downloadFile('resumen-controles-ds4.md', summaryMarkdown(), 'text/markdown');
+const exportHistory = () => downloadFile('historial-controles-ds4.json', JSON.stringify({ controles: registry, historial: lsGet('ds4-history', []) }, null, 2), 'application/json');
+
+// ---- Report & comparison ----
+function showReport(c) {
+  step = null; onReport = null; cancelAnimationFrame(rafId);
+  $('#progress').innerHTML = '';
+  renderChips();
+  const id = c.identity, v = c.verdict, ev = evidenceLevel(c);
+  const row = ([k, name]) => { const t = c.tests[k] || { status: 'na', value: '' }; return `<tr><td>${name}<div class="detail">${esc(t.detail || '')}</div></td><td class="num">${esc(t.value)}</td><td class="st ${t.status}">${STATUS_TXT[t.status]}</td></tr>`; };
+  $('#view').innerHTML = `<div id="report">
+    <div class="hero ${v.cls}">
+      <div class="v">${v.txt}</div><p>${esc(v.why)}</p>
+      <p style="font-size:15px;opacity:.9"><input id="lbl" value="${esc(c.label)}" aria-label="Nombre del control"> · ${esc(id.model || '')} · ${esc(c.date)}</p>
+    </div>
+    ${(() => { const bad = TESTS.filter(([k]) => ['fail', 'warn'].includes(c.tests[k]?.status)); return bad.length ? `<section class="card" style="margin-bottom:24px"><h3>Problemas encontrados</h3><table>${bad.map(row).join('')}</table></section>` : ''; })()}
+    <div class="grid2">
+      <section class="card"><h3>Modelo y versión</h3><dl class="kv">
+        <dt>Modelo</dt><dd>${esc(id.model || 'n/d')}</dd><dt>Nombre USB</dt><dd>${esc(id.product || 'n/d')}</dd>
+        <dt>VID:PID</dt><dd>${esc(id.vid || '')}:${esc(id.pid || '')}</dd><dt>Placa</dt><dd>${esc(id.board || 'n/d')}</dd>
+        <dt>Hardware</dt><dd>${esc(id.hw || 'n/d')}</dd><dt>Firmware</dt><dd>${esc(id.fw || 'n/d')}</dd>
+        <dt>Compilado</dt><dd>${esc(((id.buildDate || '') + ' ' + (id.buildTime || '')).trim() || 'n/d')}</dd>
+        <dt>MAC</dt><dd>${esc(id.mac || 'n/d')}</dd><dt>Última consola</dt><dd>${esc(id.hostMac || 'n/d')}</dd>
+        <dt>PCBA ID</dt><dd>${esc(id.pcba || 'n/d')}</dd>
+        <dt>Nº de serie</dt><dd>No legible por software sin escribir en el control (ver etiqueta trasera).</dd>
+        ${id.note ? `<dt>Nota</dt><dd>${esc(id.note)}</dd>` : ''}
+      </dl></section>
+      <section class="card"><h3>Autenticidad: <span class="st ${ev.cls}">${EV_TXT[ev.lvl]}</span></h3>
+        <table>${Object.values(c.evidence).map(e => `<tr><td>${esc(e.name)}<div class="detail">${esc(e.text)}</div></td><td class="st ${e.status}">${STATUS_TXT[e.status]}</td></tr>`).join('')}</table>
+        <p class="detail">Ninguna prueba por software garantiza al 100 % que sea original. Complementa con la revisión física.</p>
+      </section>
+    </div>
+    <section class="card" style="margin-top:24px"><h3>Componentes</h3>
+      <table><tr><th>Prueba</th><th>Medido</th><th>Estado</th></tr>
+      <tr><th colspan="3">Críticos</th></tr>${TESTS.filter(t => t[2] === 'crit').map(row).join('')}
+      <tr><th colspan="3">Secundarios</th></tr>${TESTS.filter(t => t[2] !== 'crit').map(row).join('')}</table>
+    </section>
+    <section class="card" style="margin-top:24px"><h3>Revisión física recomendada (manual)</h3>
+      <ul style="margin:0;padding-left:20px;font-size:15px">
+        <li>Etiqueta trasera: modelo CUH-ZCT1/ZCT2 coherente con lo detectado (${esc(id.model || 'n/d')}).</li>
+        <li>V2: la luz se ve también en una franja del touchpad. V1 no tiene esa franja.</li>
+        <li>Tornillos traseros sin marcas de apertura; carcasa sin holguras ni crujidos.</li>
+        <li>Puerto micro-USB firme (sin juego) y gomas de los sticks sin desgaste excesivo.</li>
+        <li>Botones con recorrido y “clic” parejos; L2/R2 vuelven solos sin quedarse trabados.</li>
+      </ul></section>
+    <div class="actions noprint" style="margin-top:24px">
+      ${missingTests(c).length ? `<button class="primary" id="rResume">Completar pruebas faltantes (${missingTests(c).length})</button>` : ''}
+      <button class="${missingTests(c).length ? '' : 'primary'}" id="rNext">Probar siguiente control</button>
+      <button id="rCompare">Comparar controles</button>
+      <button onclick="print()">Imprimir / Guardar PDF</button>
+      <button onclick="exportSummary()">Descargar resumen para ChatGPT</button>
+    </div></div>`;
+  $('#lbl').onchange = e => {
+    c.label = e.target.value.trim() || c.label; save(); renderChips();
+    const r = c.identity.mac && registry[c.identity.mac];
+    if (r) { r.alias = c.label; if (r.last) r.last.label = c.label; saveRegistry(); api('/api/summary', { markdown: summaryMarkdown() }); }
+  };
+  $('#rNext').onclick = startController;
+  $('#rResume')?.addEventListener('click', () => resumeController(c));
+  $('#rCompare').onclick = showCompare;
+}
+
+function showCompare() {
+  step = null; onReport = null; cancelAnimationFrame(rafId); $('#progress').innerHTML = '';
+  const ORDER = { pass: 0, warn: 1, na: 2, fail: 3 };
+  const done = session.filter(c => c.verdict).sort((a, b) => ORDER[a.verdict.cls] - ORDER[b.verdict.cls]);
+  if (!done.length) { $('#view').innerHTML = '<div id="report"><section class="card"><p>Aún no hay controles terminados.</p><button class="primary" onclick="startController()">Nuevo control</button></section></div>'; return; }
+  const keys = ['buttons', 'triggers', 'l_drift', 'r_drift', 'l_return', 'r_return', 'l_circ', 'r_circ', 'touchpad', 'gyro', 'rumble_l', 'rumble_r', 'lightbar', 'usb', 'bt', 'battery'];
+  const name = k => TESTS.find(t => t[0] === k)[1];
+  $('#view').innerHTML = `<div id="report"><section class="card"><h3>Comparación</h3><div style="overflow-x:auto"><table class="cmp">
+    <tr><th></th>${done.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr>
+    <tr><td><b>Estado</b></td>${done.map(c => `<td class="st ${c.verdict.cls}">${c.verdict.txt}</td>`).join('')}</tr>
+    <tr><td>Modelo</td>${done.map(c => `<td>${esc(c.identity.model || 'n/d')} ${esc(c.identity.board || '')}</td>`).join('')}</tr>
+    <tr><td>Autenticidad</td>${done.map(c => { const e = evidenceLevel(c); return `<td class="st ${e.cls}">${EV_TXT[e.lvl]}</td>`; }).join('')}</tr>
+    ${keys.map(k => `<tr><td>${name(k)}</td>${done.map(c => { const t = c.tests[k] || { status: 'na', value: '' }; return `<td class="num"><span class="st ${t.status}">${STATUS_TXT[t.status].split(' ')[0]}</span> ${esc(t.value)}</td>`; }).join('')}</tr>`).join('')}
+  </table></div></section>
+  <div class="actions noprint"><button class="primary" onclick="startController()">Probar otro control</button><button onclick="print()">Imprimir / Guardar PDF</button></div></div>`;
+}
+
+function showHome() {
+  const mine = Object.entries(registry).sort((a, b) => (b[1].last?.date || '').localeCompare(a[1].last?.date || ''));
+  const mineHtml = !mine.length ? '' : `<section class="card" style="max-width:1000px;margin:0 auto 40px"><h3>Mis controles (${mine.length})</h3>
+    <div style="overflow-x:auto"><table class="cmp"><tr><th>Nombre</th><th>Último estado</th><th>Modelo</th><th>MAC</th><th>Pruebas</th><th>Última prueba</th></tr>
+    ${mine.map(([mac, e]) => `<tr><td><b>${esc(e.alias)}</b></td><td class="st ${e.last?.verdict.cls || 'na'}">${esc(e.last?.verdict.txt || 'Sin terminar')}</td><td>${esc(e.model || 'n/d')} ${esc(e.board || '')}</td><td class="num">${esc(mac)}</td><td class="num">${e.count || 0}</td><td>${esc(e.last?.date || '—')}</td></tr>`).join('')}
+    </table></div>
+    <div class="actions"><button onclick="exportSummary()">Descargar resumen para ChatGPT</button>${storageOk ? '' : '<button onclick="exportHistory()">Descargar historial completo</button>'}</div>
+    <p class="detail">${storageOk ? 'También se guarda solo en la carpeta <b>data/</b> del proyecto: resumen.md (para compartir), historial.jsonl (cada prueba) y controles.json (nombres).'
+      : 'Se guarda solo en este navegador. Si borras los datos del navegador se pierde: descarga el resumen o el historial para conservarlo.'}</p></section>`;
+  $('#view').innerHTML = `<div id="report"><section class="card" style="max-width:640px;margin:40px auto;text-align:center">
+    <h2>Prueba un control en ~4 minutos</h2>
+    <p>Diagnóstico guiado por USB y Bluetooth. <b>Solo lectura</b>: no modifica firmware, calibración ni configuración del control.</p>
+    <p class="detail">Funciona sin internet. Requiere Chrome o Edge en computador. Cierra Steam antes de empezar.</p>
+    <div class="actions" style="justify-content:center"><button class="primary" onclick="startController()">Nuevo control</button>
+    ${session.some(c => c.verdict) ? '<button onclick="showCompare()">Ver comparación</button>' : ''}</div></section>${mineHtml}</div>`;
+  renderChips();
+}
+
+$('#btnNew').onclick = () => { if (step && !confirm('Hay una prueba en curso. ¿Abandonarla y empezar otro control?')) return; startController(); };
+$('#btnCompare').onclick = showCompare;
+$('#btnHome').onclick = () => { if (step && !confirm('Hay una prueba en curso. ¿Abandonarla?')) return; step?.leave?.(); step = null; onReport = null; cancelAnimationFrame(rafId); $('#progress').innerHTML = ''; showHome(); };
+$('#btnClear').onclick = () => { if (confirm('¿Borrar todos los resultados de esta sesión?')) { session = []; cur = null; save(); showHome(); } };
+// Drop unfinished entries from a previous run.
+session = session.filter(c => c.verdict); save();
+loadRegistry().then(showHome);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // offline support
+
+// ---- Self-check (runs at load, see console) ----
+(function selfTest() {
+  console.assert(crc32(new TextEncoder().encode('123456789')) === 0xCBF43926, 'crc32');
+  const d = new DataView(new ArrayBuffer(63));
+  d.setUint8(0, 0x80); d.setUint8(4, 0x24); d.setUint8(5, 0x41); d.setUint8(29, 0x1A); d.setUint8(34, 0x80); d.setUint8(38, 0x80);
+  const s = parseInput(d, 0, true);
+  console.assert(s.lx === 128 && pressed(s, 'cross') && pressed(s, 'down') && pressed(s, 'l1') && pressed(s, 'l3') && s.cable && s.batRaw === 10 && s.touches.length === 0, 'parseInput');
+  console.assert(boardModel(0x5400) === 'JDM-030' && boardModel(0x0100) === null, 'boardModel');
+})();
+</script>
+</body>
+</html>
