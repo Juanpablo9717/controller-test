@@ -282,10 +282,27 @@ export function createPad3D(container) {
     renderer.setSize(w, h, false);
     view.uRes.value = [w * pr, h * pr]; view.uPr.value = pr;
     overlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    const aspect = w / h;
-    const halfW = aspect >= 1.2 ? SPAN / 2 : SPAN / 2 / Math.min(1, aspect / 1.2);
+    aspect = w / h; fitFrom = fit(camFrom); fitTo = fit(camTo); frustum(fitTo); dirty = true;
+  }
+  // Fit the whole swing (turntable +-0.35 rad, plus headroom for gyro tilt) for a camera position, so nothing is clipped.
+  let aspect = 1.4, fitFrom = null, fitTo = null, sample = null;
+  const tmpCam = new THREE.OrthographicCamera(), fitV = new THREE.Vector3(), tmpR = new THREE.Quaternion();
+  function fit(pos) {
+    if (!sample) return SPAN / 2;
+    tmpCam.position.copy(pos); tmpCam.up.set(0, 0, 1); tmpCam.lookAt(0, 0, 0); tmpCam.updateMatrixWorld();
+    let mx = 0, my = 0;
+    for (let a = -0.45; a <= 0.451; a += 0.15) {
+      tmpR.setFromEuler(tmpE.set(0, 0, a));
+      for (let i = 0; i < sample.length; i += 3) {
+        fitV.set(sample[i], sample[i + 1], sample[i + 2]).applyQuaternion(tmpR).applyMatrix4(tmpCam.matrixWorldInverse);
+        mx = Math.max(mx, Math.abs(fitV.x)); my = Math.max(my, Math.abs(fitV.y));
+      }
+    }
+    return Math.max(mx * 1.06, my * 1.1 * aspect, SPAN / 2); // never closer than the designed framing
+  }
+  function frustum(halfW) {
     camera.left = -halfW; camera.right = halfW; camera.top = halfW / aspect; camera.bottom = -halfW / aspect;
-    camera.updateProjectionMatrix(); dirty = true;
+    camera.updateProjectionMatrix();
   }
   const ro = new ResizeObserver(resize); ro.observe(container);
 
@@ -325,7 +342,7 @@ export function createPad3D(container) {
     if (camT < 1) {
       camT = reduceMotion() ? 1 : Math.min(1, (now - camStart) / 600);
       const k = camT < 0.5 ? 4 * camT ** 3 : 1 - (-2 * camT + 2) ** 3 / 2;
-      camPos.lerpVectors(camFrom, camTo, k); animating = true;
+      camPos.lerpVectors(camFrom, camTo, k); frustum(fitFrom + (fitTo - fitFrom) * k); animating = true;
     }
     if (turntable && !reduceMotion() && !imuMode) { spin += dt * 0.14; animating = true; }
     if (imuMode) { tmpQ.identity(); q.slerp(tmpQ, 0.004); animating = true; } // slow return-to-level against gyro drift
@@ -363,7 +380,7 @@ export function createPad3D(container) {
 
   const api = {
     kind: '3d',
-    setCamera(name) { camFrom = camPos.clone(); camTo = new THREE.Vector3(...(CAMERAS[name] || CAMERAS.idle)); camT = 0; camStart = performance.now(); },
+    setCamera(name) { camFrom = camPos.clone(); camTo = new THREE.Vector3(...(CAMERAS[name] || CAMERAS.idle)); fitFrom = camera.right; fitTo = fit(camTo); camT = 0; camStart = performance.now(); },
     setTurntable(on) { turntable = on; if (!on) spin = 0; dirty = true; },
     setImu(on) { imuMode = on; q.identity(); dirty = true; },
     recenter() { q.identity(); dirty = true; },
@@ -388,6 +405,8 @@ export function createPad3D(container) {
   // Async model: swap the 2D placeholder for the canvas when ready; on failure keep the 2D pad and become it.
   loadModel().then(geo => {
     build(geo);
+    const pa = geo.attributes.position.array; sample = new Float32Array(Math.ceil(pa.length / 60) * 3);
+    for (let i = 0, j = 0; i < pa.length; i += 60, j += 3) sample.set(pa.subarray(i, i + 3), j); // every 20th vertex
     container.append(renderer.domElement, overlay);
     container.dataset.ready = '1';
     ready = true; theme = ''; applyTheme(); resize();
