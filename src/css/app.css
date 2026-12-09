@@ -226,6 +226,10 @@ details p { margin: 0 0 18px; }
   [data-view=home] .stage { max-width: min(100%, 560px, calc(40svh * 1.4)); }
   [data-view=run] .stage, [data-view=report] .stage, [data-view=basic] .stage { max-width: min(100%, 520px); }
   .run, .panel { max-width: none; }
+  /* One centred reading column on tablets and narrow windows; wide data views keep the full width. */
+  .app, .wrap { max-width: calc(720px + 2 * var(--pad)); }
+  [data-view=multi] .app, [data-view=compare] .app { max-width: none; }
+  [data-view=home] .stage { margin-bottom: -16px; }
   .bar { padding: 0 var(--pad); gap: 8px; } .bar nav .nav:not(#navTest) { display: none; }
   .star span:not(.count) { display: none; } .star { padding: 0 12px; }
   .seo .two, .checks { grid-template-columns: minmax(0, 1fr); gap: 0; }
