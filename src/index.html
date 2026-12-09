@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="{{LANG}}" data-base="{{BASE}}" data-stats="{{STATS}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{p.title}}</title>
+<meta name="description" content="{{p.desc}}">
+<link rel="canonical" href="{{CANONICAL}}">
+{{{ALTERNATES}}}
+<meta name="theme-color" content="#FAFAF9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161615" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{meta.siteName}}">
+<meta property="og:title" content="{{p.title}}">
+<meta property="og:description" content="{{p.desc}}">
+<meta property="og:url" content="{{CANONICAL}}">
+<meta property="og:image" content="{{SITE}}og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="{{meta.ogLocale}}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{BASE}}icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{BASE}}icon-192.png">
+<link rel="manifest" href="{{BASE}}manifest.webmanifest">
+<link rel="preload" href="{{BASE}}src/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{BASE}}src/css/app.css">
+<script type="application/ld+json">{{{JSONLD}}}</script>
+</head>
+<body data-view="home">
+<a class="skip" href="#main">{{nav.skip}}</a>
+<header class="bar">
+  <a class="wordmark" id="homeLink" href="{{HOME}}">Controller&nbsp;Test</a>
+  <nav aria-label="Main">
+    <button class="nav" id="navTest">{{nav.test}}</button>
+    <button class="nav" id="navMine">{{nav.mine}}</button>
+    <button class="nav" id="navCompare">{{nav.compare}}</button>
+  </nav>
+  <div class="bar-end">
+    {{{LANGSWITCH}}}
+    <button class="icon-btn" id="themeBtn" aria-label="{{nav.theme}}" title="{{nav.theme}}"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5a6.5 6.5 0 0 1 0 13Z" class="solid"/></svg></button>
+    <a class="star" href="{{REPO}}" rel="noopener"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 8l5.2-.7Z"/></svg><span>{{nav.star}}</span>{{{STARS}}}</a>
+  </div>
+</header>
+<div id="langHint" class="hintbar" hidden><span>{{langHint.text}}</span> <a href="#">{{langHint.link}}</a> <button class="btn ghost">{{langHint.dismiss}}</button></div>
+<div id="banner" class="banner" role="alert" hidden></div>
+
+<main id="main" class="app">
+  <div class="stage" id="stage" aria-hidden="true">{{{PAD}}}</div>
+
+  <section id="landing" class="landing">
+    <h1>{{p.h1}}</h1>
+    <p class="lead">{{p.lead}}</p>
+    <div class="actions"><button class="btn primary big" id="start">{{cta.connect}}</button></div>
+    <div id="compat" class="compat" hidden></div>
+    <p class="small">{{cta.note}}</p>
+    <p class="small">{{cta.supported}}</p>
+  </section>
+
+  <section id="run" class="run" hidden aria-live="polite">
+    <ol id="stepbar" class="stepbar"></ol>
+    <p class="step-meta" id="stepMeta"></p>
+    <h2 id="stepTitle" class="step-title"></h2>
+    <div id="instr" class="instr"></div>
+    <p id="hero" class="hero num"></p>
+    <div id="readout" class="readout num"></div>
+    <canvas id="cv" width="1040" height="520" hidden></canvas>
+    <div class="actions" id="actions"></div>
+    <p class="small hint" id="hint">{{run.hint}}</p>
+  </section>
+
+  <section id="panel" class="panel" hidden tabindex="-1"></section>
+</main>
+
+<div id="mine" class="wrap"></div>
+
+<div id="seo" class="seo wrap">
+  <section>
+    <h2>{{seo.checks.h}}</h2>
+    {{{SEO_CHECKS}}}
+  </section>
+  <section class="two">
+    <div><h2>{{seo.how.h}}</h2><p>{{seo.how.p}}</p></div>
+    <div><h2>{{seo.safe.h}}</h2><p>{{seo.safe.p}}</p></div>
+  </section>
+  <section>
+    <h2>{{seo.faq.h}}</h2>
+    {{{SEO_FAQ}}}
+  </section>
+</div>
+
+<footer class="foot wrap">
+  <p id="statsBlock"><span id="statsLine"></span> <label class="check"><input type="checkbox" id="optOut"> {{footer.optOut}}</label></p>
+  <p class="small">{{footer.privacy}}</p>
+  <p class="small">{{footer.made}} <a href="{{REPO}}">GitHub</a> · <a href="{{REPO}}/blob/main/CONTRIBUTING.md">{{footer.contribute}}</a> · <a href="{{REPO}}/issues/new/choose">{{footer.issues}}</a> · {{{LANGSWITCH}}}</p>
+</footer>
+
+<script id="i18n" type="application/json">{{{I18N}}}</script>
+<script type="module" src="{{BASE}}src/js/app.js"></script>
+</body>
+</html>

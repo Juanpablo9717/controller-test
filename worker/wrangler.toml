@@ -1,0 +1,17 @@
+# Anonymous, aggregate-only usage counter. Deploy: cd worker && npx wrangler deploy
+name = "controller-test-stats"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "controller-test-stats"
+database_id = "9509e087-7433-4a96-afde-c1c5f6b04b65"
+
+[[ratelimits]]
+name = "RL"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
+
+[vars]
+ALLOWED_ORIGINS = "https://controller-test.github.io,https://juanpablo9717.github.io,http://localhost:8766"

@@ -1,8 +1,9 @@
-# Personal test data (controller MACs, history)
 data/
-# Local agent tooling
+dist/
 .claude/
 .agents/
 .impeccable/
 .DS_Store
 *.tmp
+node_modules/
+.wrangler/
