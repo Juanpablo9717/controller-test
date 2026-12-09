@@ -95,6 +95,7 @@ pre.code { background: var(--raise); border: 1px solid var(--rule); padding: 14p
 /* Stage keeps 7:5 and never grows taller than the viewport allows. */
 .stage { position: relative; grid-column: 6 / span 7; grid-row: 1; aspect-ratio: 7 / 5; width: 100%; max-width: calc((100svh - var(--bar) - 96px) * 1.4); justify-self: center; }
 .stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+.stage[data-kind='3d'] canvas { opacity: 0; transition: opacity .5s ease; } .stage[data-ready] canvas { opacity: 1; }
 .landing { grid-column: 1 / span 5; grid-row: 1; align-self: center; padding-bottom: 4vh; }
 .landing .lead { margin: clamp(20px, 2vw, 36px) 0 0; }
 .actions:has(> :only-child[hidden]) { display: none; }
@@ -221,8 +222,8 @@ details p { margin: 0 0 18px; }
   :root { --bar: 56px; }
   .app { grid-template-columns: minmax(0, 1fr); row-gap: 24px; }
   .stage, .landing, .run, .panel, [data-view] .stage { grid-column: 1 / -1 !important; grid-row: auto !important; position: relative !important; top: auto !important; }
-  .landing { order: -1; padding-bottom: 0; }
-  [data-view=home] .stage { max-width: 560px; }
+  .landing { padding-bottom: 0; }
+  [data-view=home] .stage { max-width: min(100%, 560px, calc(40svh * 1.4)); }
   [data-view=run] .stage, [data-view=report] .stage, [data-view=basic] .stage { max-width: min(100%, 520px); }
   .run, .panel { max-width: none; }
   .bar { padding: 0 var(--pad); gap: 8px; } .bar nav .nav:not(#navTest) { display: none; }
@@ -231,6 +232,7 @@ details p { margin: 0 0 18px; }
   .checks dd { border-top: 0; padding-top: 0; }
   .seo .two > div + div { margin-top: 40px; }
 }
+@media (max-width: 600px) { .callouts { display: none; } }
 @media (max-width: 480px) {
   .bar .lang { display: none; }
   .landing .actions .btn { width: 100%; }
@@ -242,7 +244,7 @@ details p { margin: 0 0 18px; }
   @keyframes fade { from { opacity: 0; } }
 }
 @media print {
-  .bar, .hintbar, .banner, .noprint, .seo, .foot, #mine, .callouts, .stage canvas { display: none !important; }
+  .bar, .hintbar, .banner, .noprint, .seo, .foot, #mine, .stage { display: none !important; }
   body { background: #fff; color: #000; font-size: 11pt; } .app { display: block; padding: 0; max-width: none; min-height: 0; }
   .panel { max-width: none; }
   [data-view=report] .stage { display: none; }

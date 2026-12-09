@@ -128,11 +128,11 @@ function basicMode() {
   loop();
 }
 
-// ---- Pad: 3D on capable desktops, SVG otherwise ----
+// ---- Pad: 3D everywhere; SVG only without WebGL or if the model fails ----
 async function mountPad() {
   const stage = $('#stage');
   const forced = new URLSearchParams(location.search).get('pad'); // ?pad=2d | ?pad=3d (for comparing)
-  const want3d = forced ? forced === '3d' : !env.mobile && !matchMedia('(pointer: coarse)').matches && lsGet('ct-2d', false) !== true;
+  const want3d = forced !== '2d';
   if (want3d) {
     try {
       const m = await import('./pad3d.js');
