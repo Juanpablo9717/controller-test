@@ -131,7 +131,8 @@ function basicMode() {
 // ---- Pad: 3D on capable desktops, SVG otherwise ----
 async function mountPad() {
   const stage = $('#stage');
-  const want3d = !env.mobile && !matchMedia('(pointer: coarse)').matches && lsGet('ct-2d', false) !== true;
+  const forced = new URLSearchParams(location.search).get('pad'); // ?pad=2d | ?pad=3d (for comparing)
+  const want3d = forced ? forced === '3d' : !env.mobile && !matchMedia('(pointer: coarse)').matches && lsGet('ct-2d', false) !== true;
   if (want3d) {
     try {
       const m = await import('./pad3d.js');

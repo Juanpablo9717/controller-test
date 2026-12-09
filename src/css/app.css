@@ -108,16 +108,6 @@ pre.code { background: var(--raise); border: 1px solid var(--rule); padding: 14p
 [data-view=compare] .panel { grid-column: 1 / -1; }
 [data-view=run] #mine, [data-view=report] #mine, [data-view=compare] #mine, [data-view=basic] #mine { display: none; }
 
-/* Line-art 2D pad */
-.pad2d { width: 100%; height: 100%; overflow: visible; }
-.pad2d .body { fill: var(--raise); stroke: var(--ink); stroke-width: 1.5; }
-.pad2d .k { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.2; }
-.pad2d .k.done { fill: var(--ink); } .pad2d .k.done + .glyph { stroke: var(--sheet); }
-.pad2d .k.on { fill: var(--signal); stroke: var(--signal); }
-.pad2d .glyph { fill: none; stroke: var(--ink); stroke-width: 1.4; pointer-events: none; }
-.pad2d .fill { fill: var(--signal); } .pad2d .dot { fill: var(--ink); } .pad2d .touch { fill: var(--signal); }
-.pad2d #lightbar { fill: var(--rule); }
-
 /* 3D callouts (leader lines) */
 .callouts { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .callouts polyline { fill: none; stroke: var(--signal); stroke-width: 1; }
@@ -258,3 +248,23 @@ details p { margin: 0 0 18px; }
   [data-view=report] .stage { display: none; }
   .tbl th, .tbl td { padding: 6px 12px 6px 0; }
 }
+
+/* pad2d v2 */
+.pad2d { display: block; width: 90%; height: 100%; margin: 0 auto; overflow: visible; }
+.pad2d .body, .pad2d .k, .pad2d .glyph, .pad2d .ln, .pad2d .well, .pad2d .cl, .pad2d .lb, .pad2d .touch { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.pad2d .body { fill: var(--raise); stroke: var(--ink); stroke-width: 1.5; }
+.pad2d .seam { fill: none; stroke: var(--ink-2); stroke-width: 6.5; }
+.pad2d .skirt { fill: none; stroke: url(#p2-hatch); stroke-width: 6; }
+.pad2d .hbg { fill: var(--raise); } .pad2d .hl { stroke: var(--rule); stroke-width: 0.35; }
+.pad2d .ln { fill: none; stroke: var(--ink-2); stroke-width: 0.75; } .pad2d .ln.faint { stroke: var(--rule); }
+.pad2d .cl { fill: none; stroke: var(--rule); stroke-width: 0.75; stroke-dasharray: 14 4 2 4; }
+.pad2d .well { fill: var(--sheet); stroke: var(--ink-2); stroke-width: 0.75; }
+.pad2d .k { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
+.pad2d .k.done { fill: var(--ink); } .pad2d .k.done + .glyph, .pad2d .k.done ~ .ln { stroke: var(--sheet); }
+.pad2d .k.on { fill: var(--signal); stroke: var(--signal); }
+.pad2d .glyph { fill: none; stroke: var(--ink); stroke-width: 1.25; pointer-events: none; }
+.pad2d .grille { fill: var(--ink-2); }
+.pad2d .lb { fill: var(--rule); stroke: var(--ink-2); stroke-width: 0.75; }
+.pad2d .fill { fill: var(--signal); }
+.pad2d .touch { fill: var(--signal); stroke: var(--ink); stroke-width: 0.75; }
+.callouts.c2d text { paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }

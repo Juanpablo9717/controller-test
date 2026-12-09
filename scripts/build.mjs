@@ -53,6 +53,9 @@ for (const lang of LANGS) for (const page of PAGES) {
       applicationCategory: 'UtilitiesApplication', operatingSystem: 'Windows, macOS, Linux, ChromeOS (Chrome, Edge)', browserRequirements: 'Requires WebHID (Chrome or Edge 89+)',
       inLanguage: lang, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, license: 'https://opensource.org/licenses/MIT', codeRepository: REPO }).replace(/</g, '\\u003c'),
     SEO_CHECKS: `<dl class="checks">${pairs(get('seo.checks.list')).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`,
+    MODEL_CREDIT: esc(get('footer.model')) // CC BY attribution: link the title to the source and the licence name to its deed
+      .replace(/“.+?”/, m => `<a href="https://sketchfab.com/3d-models/playstation-4-controller-df28aba297204ee788e4bc16a5b6bdb4">${m}</a>`)
+      .replace('CC BY 4.0', '<a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>'),
     SEO_FAQ: pairs(get('seo.faq')).map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join(''),
   };
   const html = tpl
