@@ -193,7 +193,7 @@ export function bindMine() {
   $('#mHistory')?.addEventListener('click', () => downloadFile('controller-history.json', JSON.stringify({ controllers: ctx.registry, history: history() }, null, 2), 'application/json'));
 }
 
-// Plain-text summary meant to be pasted into ChatGPT or another assistant.
+// Plain-text summary, easy to share or paste anywhere.
 export function summaryMarkdown() {
   const rows = Object.entries(ctx.registry).filter(([, e]) => e.last);
   const lines = [`# ${t('md.title')}`, '', t('md.intro', { date: fmtDate(new Date().toISOString()) }), t('md.scales'),
@@ -211,4 +211,10 @@ export function summaryMarkdown() {
   if (!rows.length) lines.push('', t('md.empty'));
   return lines.join('\n') + '\n';
 }
-export const exportSummary = () => downloadFile('controller-summary.md', summaryMarkdown(), 'text/markdown');
+// Copies the summary to the clipboard; falls back to a download where clipboard access is blocked.
+export async function exportSummary(e) {
+  const md = summaryMarkdown();
+  try { await navigator.clipboard.writeText(md); } catch { return downloadFile('controller-summary.md', md, 'text/markdown'); }
+  const b = e?.currentTarget; if (!b) return;
+  const label = b.textContent; b.textContent = t('act.copied'); setTimeout(() => { b.textContent = label; }, 1500);
+}

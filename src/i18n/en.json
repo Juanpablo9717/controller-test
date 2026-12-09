@@ -11,7 +11,6 @@
   "page.ps4.desc": "Free DualShock 4 tester in your browser. Check stick drift, buttons, triggers, touchpad, gyro, battery, firmware and fake-controller signs over USB or Bluetooth. No install.",
   "page.ps4.h1": "PS4 controller test.",
   "page.ps4.lead": "A full DualShock 4 checkup over USB and Bluetooth: drift, buttons, triggers, touchpad, gyro, rumble, lightbar, battery and authenticity signs. About 4 minutes.",
-
   "nav.test": "Test",
   "nav.mine": "My controllers",
   "nav.compare": "Compare",
@@ -24,37 +23,31 @@
   "langHint.text": "This page is also available in Spanish.",
   "langHint.link": "Ver en español",
   "langHint.dismiss": "Dismiss",
-
   "seo.checks.h": "What it checks",
   "seo.checks.list": "Stick drift|Offset of each stick at rest, with a suggested deadzone.|Stick range and circularity|How far and how round each stick travels.|Return to center|Where each stick settles half a second after you let go.|Buttons and D-pad|All 18 inputs, including L3/R3, PS and the touchpad click.|Triggers|Analog travel of L2 and R2 from rest to full press.|Touchpad|Surface coverage and two-finger detection.|Gyro and accelerometer|Noise at rest and response on all three axes.|Rumble and lightbar|Both motors and the LED, confirmed by you.|Connection|Report rate and lost frames over USB and Bluetooth.|Battery|Current charge and whether it charges over USB. Battery health can't be read by software.|Authenticity signs|Firmware, calibration and board data compared with Sony's format. Evidence, not proof.",
   "seo.how.h": "How it works",
-  "seo.how.p": "Your browser talks to the controller directly through WebHID, the same standard used by keyboards and other devices. A guided sequence asks you to press, rotate and hold the controller while it measures. At the end you get a report you can print, compare across controllers or paste into an AI assistant.",
+  "seo.how.p": "Your browser talks to the controller directly through WebHID, the same standard used by keyboards and other devices. A guided sequence asks you to press, rotate and hold the controller while it measures. At the end you get a report you can print, compare across controllers or share.",
   "seo.safe.h": "Is it safe?",
   "seo.safe.p": "Yes. The tool only reads from the controller. It never writes firmware, calibration or settings, and the only things it sends are temporary rumble and lightbar commands. Your results stay in your browser. The code is open source.",
   "seo.faq.h": "Questions",
   "seo.faq": "How do I test PS4 stick drift?|Connect the controller, put it on a table and don't touch the sticks. The test measures each stick for 3 seconds and shows the offset from center. Up to 6 out of 128 is normal, over 12 means visible drift in games.|Can it tell if my PS4 controller is fake?|It checks signs that most clones fail: Sony's firmware report, internal responses, sensor calibration and a known board revision. It reports \"likely genuine\", \"doubtful\" or \"likely imitation\" with the evidence. No software test is 100 % certain.|Which browsers work?|Chrome, Edge, Opera and other Chromium browsers on Windows, macOS, Linux and ChromeOS. Safari, Firefox and phone browsers can't connect to controllers this way yet; they get a basic button and stick check instead.|Does it work without internet?|Yes. After the first visit the page works offline.|Will Bluetooth pairing unlink it from my PS4?|Yes. A DualShock 4 remembers one host. To pair it back, connect it to the PS4 with a USB cable and press PS.|Do I need to install anything?|No. On Linux you may need one udev rule so the browser can open the controller; the tool shows it when needed.|What about DualSense, Xbox or Switch controllers?|They're planned. The code is modular so new controllers can be added.",
-
   "footer.made": "Open source, MIT license.",
   "footer.privacy": "Privacy: test results stay on this device. If enabled, the site counts visits and finished tests anonymously (model, result, coarse browser/OS, country). No cookies, no IDs, no MAC addresses.",
   "footer.optOut": "Share anonymous counts",
   "footer.contribute": "Contribute",
   "footer.issues": "Report a problem",
-
   "common.na": "n/a",
   "common.left": "Left",
   "common.right": "Right",
   "common.controllerN": "Controller {n}",
-
   "home.example.drift": "Example · drift 2/128",
   "home.example.trigger": "Example · L2 255",
   "home.example.touch": "Example · 2 fingers",
-
   "run.progress": "Step {i} of {n}",
   "run.stepOf": "{i} / {n}",
   "run.resuming": "Completing missing tests · {n} left",
   "run.hint": "On the controller: hold Options 1.5 s to skip a step. Keyboard: Enter = yes · Esc = no · S = skip.",
   "confirm.abandon": "A test is running. Abandon it?",
-
   "act.finishMeasured": "Finish with what was measured",
   "act.skip": "Skip step",
   "act.dismiss": "Close",
@@ -76,10 +69,9 @@
   "act.testAnother": "Test another controller",
   "act.compare": "Compare controllers",
   "act.print": "Print / Save PDF",
-  "act.exportSummary": "Download summary for ChatGPT",
+  "act.exportSummary": "Copy summary",
   "act.exportHistory": "Download full history",
   "act.start": "Connect controller",
-
   "err.storage": "This browser couldn't save your results (storage full or blocked). Download the summary to keep them.",
   "err.disconnected": "Controller disconnected. Plug it back in and press Reconnect.",
   "err.noWebhid": "This browser can't connect to controllers. Use Chrome or Edge on a computer.",
@@ -91,7 +83,6 @@
   "err.noData": "The controller isn't sending data. Unplug it and try again, and close Steam if it's open.",
   "err.otherController": "This looks like a different controller. Connect {name}.",
   "err.btDropped": "Bluetooth disconnected during the test.",
-
   "step.usb.title": "Connect over USB",
   "step.usb.short": "USB",
   "step.usb.instr": "Plug the controller in with a USB <b>data</b> cable and press <b>Connect</b>. In the browser dialog choose “Wireless Controller”.",
@@ -160,7 +151,6 @@
   "step.btStable.drops": "Lost frames: {n} · Longest pause: {gap} ms",
   "step.btStable.full": "Full report mode (0x11)",
   "step.btStable.basic": "Reduced report mode",
-
   "field.model": "Model",
   "field.board": "Board",
   "field.fw": "Firmware",
@@ -173,12 +163,10 @@
   "field.serial": "Serial number",
   "field.serialNote": "Not readable without writing to the controller. See the label on the back.",
   "field.note": "Note",
-
   "bat.charging": "Charging",
   "bat.full": "Fully charged",
   "bat.error": "Charging error reported by the controller",
   "bat.discharging": "On battery",
-
   "val.notTested": "Not tested",
   "val.unavailable": "Unavailable",
   "val.vibrates": "Vibrates",
@@ -186,7 +174,6 @@
   "val.ok": "Correct",
   "val.fault": "Fault",
   "val.notMeasurable": "Not measurable",
-
   "det.skipped": "Step skipped. Doesn't count as passed.",
   "det.buttons.fail": "No response from: {list}",
   "det.buttons.ok": "All respond.",
@@ -213,7 +200,6 @@
   "det.bt.dropped": "Disconnected during the test. {s} s, lost frames {drops} %.",
   "det.bt": "{s} s. Lost frames {drops} %. Longest pause {gap} ms.",
   "det.batteryHealth": "The controller doesn't report capacity or cycles. Only a full discharge test can estimate it (5–8 h with a dim light is normal for a healthy one).",
-
   "ev.na": "Not available over this connection.",
   "ev.cal.na": "Couldn't be read.",
   "ev.cal.ok": "Calibration values look plausible.",
@@ -243,7 +229,6 @@
   "ev.name.touch": "Touchpad coordinates",
   "ev.name.bt11": "Full Bluetooth mode (0x11)",
   "ident.note.skipped": "Extra reads were skipped because the firmware didn't respond.",
-
   "ds4.name": "DualShock 4",
   "ds4.model.v1": "DualShock 4 V1 (CUH-ZCT1)",
   "ds4.model.v2": "DualShock 4 V2 (CUH-ZCT2)",
@@ -267,7 +252,6 @@
   "ds4.btn.right": "D-pad right",
   "ds4.btn.down": "D-pad down",
   "ds4.btn.left": "D-pad left",
-
   "st.pass": "Pass",
   "st.warn": "Check",
   "st.fail": "Fault",
@@ -275,7 +259,6 @@
   "st.ok": "Consistent",
   "st.sus": "Suspicious",
   "st.bad": "Anomalous",
-
   "test.buttons": "Buttons and D-pad",
   "test.triggers": "Triggers L2 / R2",
   "test.l_drift": "Left stick · drift at rest",
@@ -299,7 +282,6 @@
   "test.bt": "Bluetooth connection",
   "test.battery": "Battery level",
   "test.battery_health": "Battery health",
-
   "verdict.pass": "Good condition",
   "verdict.warn": "Works, with issues",
   "verdict.fail": "Has faults",
@@ -311,12 +293,10 @@
   "verdict.why.fake": "Possible imitation",
   "verdict.why.pass": "Everything tested is within range.",
   "verdict.why.untested": "Not tested: {list}.",
-
   "auth.low": "Likely genuine",
   "auth.medium": "Doubtful",
   "auth.high": "Likely imitation",
   "auth.unknown": "Not enough evidence",
-
   "report.name": "Controller name",
   "report.issues": "Issues",
   "report.components": "Components",
@@ -327,19 +307,16 @@
   "report.identity": "Model and version",
   "report.manual": "Physical check",
   "report.manualList": "The back label (CUH-ZCT1 or CUH-ZCT2) matches the detected model.|V2 shows a strip of light on the touchpad; V1 doesn't.|Back screws without tool marks; no gaps or creaks in the shell.|Micro-USB port is firm and stick rubber isn't worn through.|Buttons have even travel and click; L2/R2 spring back on their own.",
-
   "compare.empty": "No finished controllers yet.",
   "compare.title": "Comparison",
   "compare.state": "Condition",
-
   "mine.title": "My controllers",
   "mine.name": "Name",
   "mine.last": "Last result",
   "mine.history": "History",
   "mine.date": "Last test",
-  "mine.storageServer": "Also saved in the project's data/ folder: resumen.md (to share), historial.jsonl (every test) and controles.json (names).",
+  "mine.storageServer": "Also saved in the project's data/ folder: summary.md (to share), history.jsonl (every test) and controllers.json (names).",
   "mine.storageBrowser": "Saved only in this browser. Clearing browser data deletes it, so download the summary or history to keep it.",
-
   "md.title": "Condition of my controllers",
   "md.intro": "Generated {date} with Controller Test, a read-only diagnostic (WebHID).",
   "md.scales": "Scales: sticks and triggers 0–255 (stick center = 128). States: Pass / Check / Fault / Not tested.",
@@ -350,7 +327,6 @@
   "md.measured": "Measured",
   "md.detail": "Detail",
   "md.empty": "No controllers tested yet.",
-
   "compat.insecure": "Controllers can only connect on a secure page. Open this site over https or on localhost.",
   "compat.mobile": "Testing needs a computer. Phone browsers can't connect to controllers yet. Send yourself the link, or try the basic check if your controller is paired to this phone.",
   "compat.brave": "Brave may block WebHID. Open this page in Chrome or Edge for the full test.",
@@ -359,13 +335,12 @@
   "compat.copy": "Copy link",
   "compat.copied": "Link copied",
   "compat.basic": "Basic check",
-
   "basic.title": "Basic check",
   "basic.lead": "Buttons, sticks and triggers through the browser's gamepad support. Not available here: gyro, touchpad, battery, lightbar, firmware and authenticity.",
   "basic.press": "Press any button on the controller.",
   "basic.note": "For the full diagnostic, open this page in Chrome or Edge on a computer.",
   "basic.rumble": "Test rumble",
   "basic.driftNote": "Drift may be hidden by the browser's own deadzone.",
-
-  "stats.line": "{tests} controllers tested here · {drift} % with stick drift · {visits} visits"
+  "stats.line": "{tests} controllers tested here · {drift} % with stick drift · {visits} visits",
+  "act.copied": "Copied"
 }

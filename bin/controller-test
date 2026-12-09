@@ -3,11 +3,11 @@
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 PORT=8766
 if command -v node >/dev/null; then SITE_URL="http://localhost:$PORT/" node "$ROOT/scripts/build.mjs" >/dev/null || exit 1
-elif [ ! -d "$ROOT/dist" ]; then echo "Hace falta Node.js 18+ para construir el sitio (https://nodejs.org)"; exit 1; fi
+elif [ ! -d "$ROOT/dist" ]; then echo "Node.js 18+ is required to build the site (https://nodejs.org)"; exit 1; fi
 if ! lsof -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
   nohup python3 "$ROOT/bin/server.py" "$PORT" >/dev/null 2>&1 &
   sleep 0.7
 fi
 open -a "Google Chrome" "http://localhost:$PORT/"
-echo "Controller Test abierto en http://localhost:$PORT  (español: http://localhost:$PORT/es/)"
-echo "Registros guardados en: $ROOT/data  (detener servidor: pkill -f 'server.py $PORT')"
+echo "Controller Test running at http://localhost:$PORT  (Spanish: http://localhost:$PORT/es/)"
+echo "Results saved in: $ROOT/data  (stop the server: pkill -f 'server.py $PORT')"

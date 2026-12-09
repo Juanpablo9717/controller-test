@@ -2,7 +2,7 @@
 
 Open-source controller tester that runs in the browser. It does a full **DualShock 4** checkup: stick drift, range and circularity, return to center, buttons, triggers, touchpad, gyro and accelerometer, rumble, lightbar, USB/Bluetooth link quality, battery, and authenticity signs. It is **read-only**, works offline, and needs no install or account.
 
-**Live:** https://controller-test.github.io/ · Español: https://controller-test.github.io/es/
+**Live:** https://juanpablo9717.github.io/controller-test/ (Spanish: `/es/`)
 
 ## Safety
 
@@ -26,7 +26,7 @@ node scripts/build.mjs      # writes dist/ (Node 18+, no dependencies)
 python3 bin/server.py       # http://localhost:8766, also saves results to data/
 ```
 
-`bin/ds4-test` does both and opens Chrome. In local mode results are also written to `data/`: `controles.json` (aliases), `historial.jsonl` (every test) and `resumen.md` (a summary to paste into ChatGPT). On the hosted site they stay in the browser's localStorage.
+`bin/controller-test` does both and opens Chrome. In local mode results are also written to `data/`: `controllers.json` (aliases), `history.jsonl` (every test) and `summary.md` (a shareable summary). On the hosted site they stay in the browser's localStorage.
 
 ## Structure
 
