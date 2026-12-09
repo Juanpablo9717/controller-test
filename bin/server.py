@@ -2,7 +2,7 @@
 """Local server for the DS4 diagnostic.
 
 Serves dist/ (built by scripts/build.mjs) on 127.0.0.1 and stores the controller registry, test history and a
-ChatGPT-friendly summary in data/. Stdlib only, works offline.
+plain-text summary in data/. Stdlib only, works offline.
 """
 import json
 import mimetypes
@@ -14,9 +14,9 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "dist"
 DATA = ROOT / "data"
-REGISTRY = DATA / "controles.json"
-HISTORY = DATA / "historial.jsonl"
-SUMMARY = DATA / "resumen.md"
+REGISTRY = DATA / "controllers.json"
+HISTORY = DATA / "history.jsonl"
+SUMMARY = DATA / "summary.md"
 MAX_BODY = 5_000_000
 ALLOWED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 ALLOWED_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}  # blocks DNS-rebinding reads of /api

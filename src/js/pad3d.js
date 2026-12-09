@@ -1,28 +1,74 @@
-// Procedural 3D DualShock 4 built from Three.js primitives (no model file), drawn as line art.
-// Renders on demand, caps pixel ratio, pauses when hidden. Signature: live leader-line callouts.
+// Procedural 3D DualShock 4 built from Three.js primitives (no model file), "service manual" render:
+// matte matcap faces + screen-space inverted-hull ink outlines (constant pixel width at any DPR, no z-fighting).
+// Renders on demand, pauses when hidden. Signature: live leader-line callouts.
 import * as THREE from '../vendor/three.min.js';
 
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = (x, y) => [x - 300, 200 - y]; // SVG design coords (600x380) -> model XY
 
-const BODY = [['M', 150, 58], ['Q', 300, 40, 450, 58], ['Q', 520, 68, 545, 140], ['L', 590, 300], ['Q', 600, 350, 550, 360], ['Q', 510, 365, 480, 320], ['L', 430, 252],
-  ['Q', 300, 236, 170, 252], ['L', 120, 320], ['Q', 90, 365, 50, 360], ['Q', 0, 350, 10, 300], ['L', 55, 140], ['Q', 80, 68, 150, 58]];
-const DEPTH = 34;
-const TOP = DEPTH + 4;
+// Model is authored in millimetres (real DS4 ≈ 162 x 98 x 52), X right, Y toward the lightbar, Z out of the face.
+const K = 3.7;                         // mm -> scene units (body ≈ 600 wide)
+const FILL = 0.85;                     // fraction of the view width the controller spans at idle
+const SPAN = 162 * K / FILL;
+const top = x => -0.0006 * x * x;      // face is gently domed side to side
+const BACK_SIDE = 1;                   // THREE.BackSide (not in the vendored bundle)
 
 const CAMERAS = {
-  idle: [0, -430, 560], top: [0, -120, 700], front: [0, -640, 170], rear: [0, 560, 420], three: [180, -420, 520],
+  idle: [0, -430, 560], top: [0, -90, 700], front: [0, 640, 150], rear: [60, 470, 520], three: [250, -420, 500],
 };
 
 function matcap(light, dark) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
-  const grd = g.createRadialGradient(48, 40, 6, 64, 64, 70);
-  grd.addColorStop(0, light); grd.addColorStop(1, dark);
-  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = dark; g.fillRect(0, 0, 256, 256);
+  const grd = g.createRadialGradient(100, 84, 0, 112, 104, 168);
+  grd.addColorStop(0, light); grd.addColorStop(0.45, light); grd.addColorStop(1, dark);
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  const rim = g.createRadialGradient(128, 128, 96, 128, 128, 128); // soft form-defining rim
+  rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,0.08)');
+  g.fillStyle = rim; g.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// Average normals of coincident vertices: smooth shading across seams + crack-free hull extrusion.
+function smooth(geo) {
+  const p = geo.attributes.position, n = geo.attributes.normal, acc = new Map(), keys = [];
+  for (let i = 0; i < p.count; i++) {
+    const k = `${Math.round(p.getX(i) * 100)},${Math.round(p.getY(i) * 100)},${Math.round(p.getZ(i) * 100)}`;
+    let a = acc.get(k); if (!a) acc.set(k, a = [0, 0, 0]);
+    a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); keys.push(a);
+  }
+  keys.forEach((a, i) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); });
+  n.needsUpdate = true;
+  return geo;
+}
+
+// Surface of revolution around +Y from a [radius, y] profile walked top -> bottom (an open cylinder, re-shaped).
+function lathe(prof, segs = 48) {
+  const n = prof.length - 1, g = new THREE.CylinderGeometry(1, 1, 1, segs, n, true), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [r, y] = prof[Math.round((0.5 - p.getY(i)) * n)];
+    p.setXYZ(i, p.getX(i) * r, y, p.getZ(i) * r);
+  }
+  g.computeVertexNormals();
+  return smooth(g);
+}
+const upright = prof => smooth(lathe(prof).rotateX(Math.PI / 2)); // lathe axis -> face normal (Z)
+const arc = (r, y0, a0, a1, steps) => Array.from({ length: steps + 1 }, (_, i) => {
+  const a = a0 + (a1 - a0) * i / steps; return [Math.abs(r * Math.sin(a)), y0 + r * Math.cos(a)];
+});
+function extrude(shape, depth, bevel, curveSegments = 24, bevelSegments = 3) {
+  return smooth(new THREE.ExtrudeGeometry(shape, {
+    depth, curveSegments, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments,
+  }));
+}
+function roundRect(w, h, r) {
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return s;
 }
 
 export function webglAvailable() {
@@ -30,8 +76,8 @@ export function webglAvailable() {
 }
 
 export function createPad3D(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: (window.devicePixelRatio || 1) < 2, alpha: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -39,103 +85,193 @@ export function createPad3D(container) {
   container.appendChild(overlay);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 3000);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
   const model = new THREE.Group(); // gyro orientation + shake
   const pad = new THREE.Group();   // the controller itself
+  pad.scale.setScalar(K);
   model.add(pad); scene.add(model);
 
-  // Theme-dependent materials
-  // polygonOffset pushes faces back so the outline edges never z-fight with them.
-  const OFF = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
-  const mats = { body: new THREE.MeshMatcapMaterial(OFF), part: new THREE.MeshMatcapMaterial(OFF), edge: new THREE.LineBasicMaterial() };
-  const parts = {};   // id -> { mesh, mat, edge }
-  const edges = [];
-
-  function addEdges(mesh, threshold = 28) {
-    const l = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, threshold), mats.edge);
-    mesh.add(l); edges.push(l); return l;
+  // Ink outline: back faces pushed out along the (smoothed) normal in screen space by a fixed number of CSS px,
+  // nudged toward the camera so the line also shows where a part meets the shell.
+  const view = { uRes: { value: [1, 1] }, uPr: { value: 1 } };
+  function inkMat(px) {
+    const m = new THREE.MeshBasicMaterial({ side: BACK_SIDE });
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, view);
+      sh.vertexShader = 'uniform vec2 uRes; uniform float uPr;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+        vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        vec2 dir = (projectionMatrix * vec4(normalize(normalMatrix * normal), 0.0)).xy * uRes;
+        gl_Position.xy += normalize(dir + 1e-6) * (${px.toFixed(2)} * uPr * 2.0) / uRes * gl_Position.w;
+        gl_Position.z -= 0.004 * gl_Position.w;`);
+    };
+    m.customProgramCacheKey = () => `ink${px}`;
+    return m;
   }
-  function part(id, geometry, [x, y], z, parent = pad) {
-    const mat = mats.part.clone();
-    const mesh = new THREE.Mesh(geometry, mat);
-    mesh.position.set(x, y, z);
-    parent.add(mesh); addEdges(mesh);
-    if (id) parts[id] = { mesh, mat, state: 'idle' };
-    return mesh;
-  }
-  const cyl = (r, h) => new THREE.CylinderGeometry(r, r, h, 32).rotateX(Math.PI / 2);
+  const mats = {
+    body: new THREE.MeshMatcapMaterial(), well: new THREE.MeshMatcapMaterial({ color: 0xdedede }), part: new THREE.MeshMatcapMaterial(),
+    detail: new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    inkBody: inkMat(1.6), ink: inkMat(1.1),
+  };
+  const parts = {};   // id -> { mesh, mat, state }
 
-  // Body
-  const shape = new THREE.Shape();
-  for (const [cmd, ...p] of BODY) {
-    if (cmd === 'M') shape.moveTo(...S(p[0], p[1]));
-    else if (cmd === 'L') shape.lineTo(...S(p[0], p[1]));
-    else shape.quadraticCurveTo(...S(p[0], p[1]), ...S(p[2], p[3]));
+  function mesh(geo, mat, pos, parent = pad, ink = mats.ink) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(...pos); parent.add(m);
+    if (ink) m.add(new THREE.Mesh(geo, ink)); // geometries are pre-smoothed, so the hull shares them
+    return m;
   }
-  const bodyGeo = new THREE.ExtrudeGeometry(shape, { depth: DEPTH, bevelEnabled: true, bevelThickness: 4, bevelSize: 4, bevelSegments: 3, curveSegments: 24 });
-  const body = new THREE.Mesh(bodyGeo, mats.body);
-  pad.add(body); addEdges(body, 30);
+  function part(id, geo, pos, parent) {
+    const mat = mats.part.clone(), m = mesh(geo, mat, pos, parent);
+    parts[id] = { mesh: m, mat, state: 'idle' };
+    return m;
+  }
+  function bar(parent, x1, y1, x2, y2, w, z) { // flat ink stroke lying on a surface
+    const len = Math.hypot(x2 - x1, y2 - y1), m = new THREE.Mesh(new THREE.BoxGeometry(len + w, w, 0.15), mats.detail);
+    m.position.set((x1 + x2) / 2, (y1 + y2) / 2, z); m.rotation.z = Math.atan2(y2 - y1, x2 - x1); parent.add(m);
+  }
 
-  // Parts (positions from the 2D design)
-  part('touchpad', new THREE.BoxGeometry(150, 92, 4), S(300, 108), TOP);
-  for (const [id, x, y, w, h] of [['up', 130, 124, 24, 28], ['down', 130, 176, 24, 28], ['left', 104, 150, 28, 24], ['right', 156, 150, 28, 24]]) part(id, new THREE.BoxGeometry(w, h, 6), S(x, y), TOP + 1);
-  for (const [id, x, y] of [['triangle', 470, 118], ['circle', 502, 150], ['cross', 470, 182], ['square', 438, 150]]) part(id, cyl(14, 8), S(x, y), TOP + 2);
-  part('share', new THREE.BoxGeometry(12, 22, 5), S(198, 91), TOP);
-  part('options', new THREE.BoxGeometry(12, 22, 5), S(402, 91), TOP);
-  part('ps', cyl(11, 5), S(300, 212), TOP);
+  // Shell: domed, heavily bevelled top-view outline...
+  const outline = new THREE.Shape();
+  outline.moveTo(-58, 29);
+  outline.quadraticCurveTo(0, 33, 58, 29);
+  outline.bezierCurveTo(74, 27, 81, 18, 81, 3);
+  outline.bezierCurveTo(81, -10, 77, -22, 66, -30);
+  outline.bezierCurveTo(56, -37, 44, -36, 36, -31);
+  outline.bezierCurveTo(20, -36, -20, -36, -36, -31);
+  outline.bezierCurveTo(-44, -36, -56, -37, -66, -30);
+  outline.bezierCurveTo(-77, -22, -81, -10, -81, 3);
+  outline.bezierCurveTo(-81, 18, -74, 27, -58, 29);
+  const shellGeo = new THREE.ExtrudeGeometry(outline, {
+    depth: 12, curveSegments: 64, bevelEnabled: true, bevelThickness: 8, bevelSize: 8, bevelOffset: -8, bevelSegments: 8,
+  });
+  { const p = shellGeo.attributes.position; // drop to z ∈ [-28, 0], then dome
+    for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - 20 + top(p.getX(i))); }
+  shellGeo.computeVertexNormals(); smooth(shellGeo);
+  const body = mesh(shellGeo, mats.body, [0, 0, 0], pad, mats.inkBody);
+
+  // ...plus tapered grips that drop down and back.
+  const gripGeo = (() => {
+    const R0 = 19, R1 = 13.5, L = 37, prof = arc(R0, 0, 0, Math.PI / 2, 10);
+    for (let i = 1; i < 8; i++) { const t = i / 8, s = t * t * (3 - 2 * t); prof.push([R0 + (R1 - R0) * s, -L * t]); }
+    return lathe(prof.concat(arc(R1, -L, Math.PI / 2, Math.PI, 10)), 56);
+  })();
+  for (const sx of [-1, 1]) {
+    const base = new THREE.Vector3(60 * sx, -14, -21.5), tip = new THREE.Vector3(67 * sx, -54, -35);
+    const g = mesh(gripGeo, mats.body, base.toArray(), pad, mats.inkBody);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), tip.sub(base).normalize());
+    g.scale.set(0.92, 1, 1);
+  }
+
+  // Touchpad: slightly raised clickable panel, rounded corners.
+  part('touchpad', extrude(roundRect(62, 28, 4), 1.2, 0.6, 12), [0, 15, top(0) - 0.4]);
+
+  // D-pad: four separate arrow keys pointing at a common centre.
+  const arm = new THREE.Shape();
+  arm.moveTo(0, 2.6); arm.lineTo(4, 6.4); arm.lineTo(4, 12); arm.quadraticCurveTo(4, 13.6, 2.4, 13.6);
+  arm.lineTo(-2.4, 13.6); arm.quadraticCurveTo(-4, 13.6, -4, 12); arm.lineTo(-4, 6.4); arm.lineTo(0, 2.6);
+  const armGeo = extrude(arm, 1.6, 0.6, 8);
+  for (const [id, a] of [['up', 0], ['left', 1], ['down', 2], ['right', 3]]) {
+    part(id, armGeo, [-50, 4, top(50) - 0.6]).rotation.z = a * Math.PI / 2;
+  }
+
+  // Face buttons with their symbols.
+  const btnGeo = upright([[0, 3.2], [3.6, 3.2], [4.4, 2.9], [4.8, 2.2], [4.8, -1], [0, -1]]);
+  const SYM = {
+    triangle: [[0, 2.3, 2, -1.15], [2, -1.15, -2, -1.15], [-2, -1.15, 0, 2.3]],
+    square: [[-1.7, -1.7, 1.7, -1.7], [1.7, -1.7, 1.7, 1.7], [1.7, 1.7, -1.7, 1.7], [-1.7, 1.7, -1.7, -1.7]],
+    cross: [[-1.8, -1.8, 1.8, 1.8], [-1.8, 1.8, 1.8, -1.8]],
+  };
+  for (const [id, dx, dy] of [['triangle', 0, 10.5], ['circle', 10.5, 0], ['cross', 0, -10.5], ['square', -10.5, 0]]) {
+    const b = part(id, btnGeo, [50 + dx, 4 + dy, top(50 + dx)]);
+    if (id === 'circle') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.2, 6, 40), mats.detail); ring.scale.z = 0.4; ring.position.z = 3.25; b.add(ring);
+    } else for (const s of SYM[id]) bar(b, ...s, 0.4, 3.25);
+  }
+
+  // Share / Options: small tilted pills either side of the touchpad.
+  const pillGeo = smooth(new THREE.CapsuleGeometry(1.6, 4.6, 8, 24).scale(1, 1, 0.75));
+  part('share', pillGeo, [-37.5, 22, top(37.5) + 0.2]).rotation.z = -0.3;
+  part('options', pillGeo, [37.5, 22, top(37.5) + 0.2]).rotation.z = 0.3;
+
+  // Speaker grille + PS button between the sticks.
+  for (let i = 0; i < 4; i++) bar(pad, -4, -5.6 - i * 1.5, 4, -5.6 - i * 1.5, 0.55, 0.12);
+  part('ps', upright([[0, 1.5], [3.4, 1.5], [4.2, 1.1], [4.5, 0.2], [4.5, -1], [0, -1]]), [0, -19.5, 0]);
+
+  // Sticks: recessed wells (floor + raised lip) and tilting concave caps.
+  const wellGeo = upright([[0, 0.25], [9.2, 0.25], [9.8, 0.9], [10.8, 1.6], [11.8, 1.4], [12.5, 0.4], [12.7, -1.5], [0, -1.5]]);
+  const capGeo = upright([[0, 7.5], [4, 7.9], [6.4, 8.6], [7.4, 8.5], [8, 7.6], [8.1, 5.4], [7.4, 4.4], [3.8, 3.8], [3.8, -3], [0, -3]]);
   const sticks = {};
-  for (const [side, x] of [['l', 220], ['r', 380]]) {
-    part(null, new THREE.TorusGeometry(31, 3, 8, 40), S(x, 225), TOP);
-    const g = new THREE.Group(); g.position.set(...S(x, 225), TOP); pad.add(g);
-    const stem = part(null, cyl(9, 22), [0, 0], 11, g);
-    stem.material = mats.part;
-    part(`${side}3`, cyl(24, 8), [0, 0], 24, g);
+  for (const [side, x] of [['l', -24], ['r', 24]]) {
+    mesh(wellGeo, mats.well, [x, -17, top(x)]);
+    const g = new THREE.Group(); g.position.set(x, -17, top(x)); pad.add(g);
+    part(`${side}3`, capGeo, [0, 0, 0], g);
     sticks[side] = g;
   }
-  part('l1', new THREE.BoxGeometry(80, 12, 14), S(150, 50), DEPTH * 0.7);
-  part('r1', new THREE.BoxGeometry(80, 12, 14), S(450, 50), DEPTH * 0.7);
+
+  // Shoulders: L1/R1 bumpers on the top-front edge, L2/R2 triggers hinged beneath them.
+  const bumperGeo = smooth(new THREE.CapsuleGeometry(3.4, 16, 8, 24).rotateZ(Math.PI / 2).scale(1, 0.9, 1));
+  part('l1', bumperGeo, [-51, 28.6, top(51) - 5.4]);
+  part('r1', bumperGeo, [51, 28.6, top(51) - 5.4]);
+  const trig = new THREE.Shape(); // side profile in (forward, up), hinge at origin
+  trig.moveTo(-5, 1.5); trig.lineTo(5, 2.5);
+  trig.bezierCurveTo(11, 2, 12.5, -9, 9, -17); trig.quadraticCurveTo(7.5, -20, 4.5, -19);
+  trig.bezierCurveTo(4, -13, 1.5, -6, -5, -4.5); trig.lineTo(-5, 1.5);
+  const trigGeo = new THREE.ExtrudeGeometry(trig, { depth: 19, curveSegments: 24, bevelEnabled: true, bevelThickness: 1.2, bevelSize: 1.2, bevelOffset: -1.2, bevelSegments: 3 });
+  { const p = trigGeo.attributes.position; // (forward, up, width) -> (x, y, z); even permutation keeps winding
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getZ(i) - 9.5, p.getX(i), p.getY(i)); }
+  trigGeo.computeVertexNormals(); smooth(trigGeo);
   const triggers = {};
-  for (const [id, x] of [['l2', 150], ['r2', 450]]) {
-    const hinge = new THREE.Group(); hinge.position.set(...S(x, 46), DEPTH * 0.35); pad.add(hinge);
-    part(id, new THREE.BoxGeometry(70, 16, 12), [0, 6], -6, hinge);
+  for (const [id, x] of [['l2', -51], ['r2', 51]]) {
+    const hinge = new THREE.Group(); hinge.position.set(x, 27, top(x) - 13); pad.add(hinge);
+    part(id, trigGeo, [0, 0, 0], hinge);
     triggers[id] = hinge;
   }
-  const lightMat = new THREE.MeshBasicMaterial({ color: 0x222222, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  const lightbar = new THREE.Mesh(new THREE.BoxGeometry(110, 4, 8), lightMat);
-  lightbar.position.set(...S(300, 52), DEPTH * 0.55); pad.add(lightbar); addEdges(lightbar);
-  pad.position.set(0, 25, -DEPTH / 2);
 
-  // Callout anchors (model space)
+  // Lightbar: strip across the front face.
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
+  const lightbar = mesh(smooth(new THREE.CapsuleGeometry(1.5, 30, 6, 16).rotateZ(Math.PI / 2).scale(1, 0.8, 1)), lightMat, [0, 31.4, -11]);
+
+  pad.position.set(0, 15 * K, 22 * K); // centre the bounding box (y ≈ -69..39, z ≈ -52..9 mm) on the origin
+
+  // Callout anchors (world space)
+  const at = (obj, x, y, z) => obj.localToWorld(new THREE.Vector3(x, y, z));
   const ANCHORS = {
-    stickL: () => sticks.l.localToWorld(new THREE.Vector3(0, 0, 28)), stickR: () => sticks.r.localToWorld(new THREE.Vector3(0, 0, 28)),
-    l2: () => triggers.l2.localToWorld(new THREE.Vector3(0, 6, -6)), r2: () => triggers.r2.localToWorld(new THREE.Vector3(0, 6, -6)),
-    touchpad: () => parts.touchpad.mesh.localToWorld(new THREE.Vector3(0, 0, 3)), lightbar: () => lightbar.localToWorld(new THREE.Vector3()),
-    body: () => body.localToWorld(new THREE.Vector3(0, -40, DEPTH)),
+    stickL: () => at(sticks.l, 0, 0, 8.6), stickR: () => at(sticks.r, 0, 0, 8.6),
+    l2: () => at(triggers.l2, 0, 9, -10), r2: () => at(triggers.r2, 0, 9, -10),
+    touchpad: () => at(parts.touchpad.mesh, 0, 0, 1.8), lightbar: () => at(lightbar, 0, 0, 0),
+    body: () => at(body, 0, -28, top(0)),
   };
 
-  let theme = '';
+  let theme = '', partCap = null;
   function applyTheme() {
     const ink = css('--ink'), sheet = css('--sheet'), rule = css('--rule');
     const key = ink + sheet; if (key === theme) return; theme = key;
-    mats.body.matcap = matcap(sheet, rule); mats.body.needsUpdate = true;
-    mats.part.matcap = matcap(css('--raise'), rule); mats.part.needsUpdate = true;
-    for (const p of Object.values(parts)) { p.mat.matcap = mats.part.matcap; p.mat.needsUpdate = true; paint(p); }
-    mats.edge.color.set(ink);
+    mats.body.matcap?.dispose(); partCap?.dispose();
+    mats.body.matcap = mats.well.matcap = matcap(sheet, rule); mats.body.needsUpdate = mats.well.needsUpdate = true;
+    partCap = matcap(css('--raise'), rule);
+    for (const p of Object.values(parts)) paint(p);
+    for (const m of [mats.inkBody, mats.ink, mats.detail]) m.color.set(ink);
     dirty = true;
   }
   function paint(p) {
+    const lit = p.state !== 'idle';
+    // Lit parts drop the theme matcap for three's neutral built-in shading, so the colour reads in dark mode too.
     p.mat.color.set(p.state === 'on' ? css('--signal') : p.state === 'done' ? css('--pass') : '#ffffff');
+    const cap = lit ? null : partCap;
+    if (p.mat.matcap !== cap) { p.mat.matcap = cap; p.mat.needsUpdate = true; }
   }
 
   // Camera
   let camFrom = new THREE.Vector3(...CAMERAS.idle), camTo = camFrom.clone(), camT = 1, camStart = 0;
   const camPos = camFrom.clone();
   function resize() {
-    const w = container.clientWidth || 1, h = container.clientHeight || 1;
+    const w = container.clientWidth || 1, h = container.clientHeight || 1, pr = renderer.getPixelRatio();
     renderer.setSize(w, h, false);
+    view.uRes.value = [w * pr, h * pr]; view.uPr.value = pr;
     overlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    const span = 760, aspect = w / h;
-    const halfW = aspect >= 1.2 ? span / 2 : span / 2 / Math.min(1, aspect / 1.2);
+    const aspect = w / h;
+    const halfW = aspect >= 1.2 ? SPAN / 2 : SPAN / 2 / Math.min(1, aspect / 1.2);
     camera.left = -halfW; camera.right = halfW; camera.top = halfW / aspect; camera.bottom = -halfW / aspect;
     camera.updateProjectionMatrix(); dirty = true;
   }

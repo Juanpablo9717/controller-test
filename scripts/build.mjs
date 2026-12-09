@@ -12,7 +12,7 @@ const SRC = join(ROOT, 'src'), OUT = join(ROOT, 'dist');
 const SITE = (process.env.SITE_URL || 'https://controller-test.github.io/').replace(/\/?$/, '/');
 const BASE = new URL(SITE).pathname;
 const STATS = (process.env.STATS_URL || '').replace(/\/$/, '');
-const REPO_SLUG = process.env.GITHUB_REPOSITORY || 'Juanpablo9717/ds4-diagnostico';
+const REPO_SLUG = process.env.GITHUB_REPOSITORY || 'Juanpablo9717/controller-test';
 const REPO = `https://github.com/${REPO_SLUG}`;
 const LANGS = ['en', 'es'];       // first one is the default (x-default)
 const PAGES = ['home', 'ps4'];
