@@ -1,0 +1,18 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: Steps to reproduce and what you expected. }
+    validations: { required: true }
+  - type: input
+    id: env
+    attributes: { label: OS and browser, placeholder: "Windows 11, Chrome 131" }
+    validations: { required: true }
+  - type: input
+    id: controller
+    attributes: { label: Controller and connection, placeholder: "DualShock 4 V2, USB" }
+  - type: textarea
+    id: console
+    attributes: { label: Console errors (optional), render: text }

@@ -1,0 +1,19 @@
+name: Controller report
+description: Share how a controller behaved (helps tune thresholds and clone detection)
+labels: [controller-data]
+body:
+  - type: markdown
+    attributes: { value: "Please do NOT include MAC addresses or serial numbers." }
+  - type: input
+    id: model
+    attributes: { label: Model, placeholder: "DualShock 4 V2 (CUH-ZCT2), board JDM-040, firmware ..." }
+    validations: { required: true }
+  - type: dropdown
+    id: genuine
+    attributes: { label: Is it genuine?, options: ["Genuine (sure)", "Probably genuine", "Clone / third party", "Unknown"] }
+  - type: textarea
+    id: results
+    attributes: { label: Results, description: Paste the relevant rows of the report (drift, return to center, etc.). }
+  - type: input
+    id: env
+    attributes: { label: OS and browser }

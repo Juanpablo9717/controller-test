@@ -1,11 +1,13 @@
 #!/bin/bash
-# Starts the offline DS4 diagnostic server (app + data storage) on localhost and opens it in Chrome.
+# Builds the site, starts the local server (app + data storage) on localhost and opens it in Chrome.
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 PORT=8766
+if command -v node >/dev/null; then SITE_URL="http://localhost:$PORT/" node "$ROOT/scripts/build.mjs" >/dev/null || exit 1
+elif [ ! -d "$ROOT/dist" ]; then echo "Hace falta Node.js 18+ para construir el sitio (https://nodejs.org)"; exit 1; fi
 if ! lsof -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
   nohup python3 "$ROOT/bin/server.py" "$PORT" >/dev/null 2>&1 &
   sleep 0.7
 fi
 open -a "Google Chrome" "http://localhost:$PORT/"
-echo "Diagnóstico DS4 abierto en http://localhost:$PORT"
+echo "Controller Test abierto en http://localhost:$PORT  (español: http://localhost:$PORT/es/)"
 echo "Registros guardados en: $ROOT/data  (detener servidor: pkill -f 'server.py $PORT')"
