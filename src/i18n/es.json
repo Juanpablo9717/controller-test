@@ -22,7 +22,6 @@
   "cta.supported": "Compatible por ahora: DualShock 4 (V1 y V2). DualSense y otros están planeados.",
   "langHint.text": "Esta página también está disponible en inglés.",
   "langHint.link": "View in English",
-  "langHint.dismiss": "Cerrar",
   "seo.checks.h": "Qué revisa",
   "seo.checks.list": "Deriva de los sticks|Desviación de cada stick en reposo, con una zona muerta sugerida.|Rango y circularidad del stick|Hasta dónde llega y qué tan redondo es el recorrido de cada stick.|Retorno al centro|Dónde se queda cada stick medio segundo después de soltarlo.|Botones y cruceta|Las 18 entradas, incluidos L3/R3, PS y el clic del touchpad.|Gatillos|Recorrido analógico de L2 y R2 desde el reposo hasta la presión total.|Touchpad|Cobertura de la superficie y detección de dos dedos.|Giroscopio y acelerómetro|Ruido en reposo y respuesta en los tres ejes.|Vibración y barra de luz|Los dos motores y el LED, confirmados por ti.|Conexión|Frecuencia de reportes y cuadros perdidos por USB y Bluetooth.|Batería|Carga actual y si se carga por USB. El estado de salud de la batería no se puede leer por software.|Señales de autenticidad|Firmware, calibración y datos de la placa comparados con el formato de Sony. Son indicios, no una prueba.",
   "seo.how.h": "Cómo funciona",
@@ -408,8 +407,11 @@
   "rail.connected": "conectado",
   "cta.demo": "Ver demo",
   "demo.name": "Control de demo",
-  "demo.note": "<b>Demo</b> · control simulado. No se guarda nada.",
+  "demo.note": "Control simulado. No se guarda nada.",
   "demo.real": "Probar un control real",
   "demo.identity": "Un control simulado: presiona, se mueve y responde solo.",
-  "verdict.why.saved": "Tus resultados hasta ahora están guardados."
+  "verdict.why.saved": "Tus resultados hasta ahora están guardados.",
+  "act.copyReport": "Copiar reporte",
+  "report.copied": "Reporte copiado",
+  "demo.tag": "Demo"
 }

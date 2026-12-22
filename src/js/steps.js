@@ -2,7 +2,7 @@
 // enter() may assign this.finish / this.draw / this.onDisconnect (reset by the runner on every step).
 import { $, esc, mean, std, pp, median, gradeLow, gradeHigh, worst, sleep } from './util.js';
 import { t, num } from './i18n.js';
-import { ctx, LIMITS, T, E, L, ui, next, skip, later, alive, stepToken, ask, connect, resetLink, setOutput, saveRegistry, go, banner, samePad, doneButtons } from './core.js';
+import { ctx, LIMITS, T, E, L, ui, next, skip, later, alive, stepToken, ask, connect, resetLink, setOutput, saveRegistry, go, toast, samePad, doneButtons } from './core.js';
 import { evalUsb, evalBt } from './report.js';
 
 const C = 128;
@@ -54,7 +54,7 @@ export const STEPS = [
         if (!(await connect()) || !alive(tok)) return;
         if (!samePad()) return;
         resetLink();
-        if (ctx.transport === 'bt' || ctx.transport === 'bt-basic') banner(t('step.usb.isBt'));
+        if (ctx.transport === 'bt' || ctx.transport === 'bt-basic') toast(t('step.usb.isBt'), [], 'info');
         ctx.cur.identity.transport = ctx.transport;
         next();
       }, true], [t('act.skip'), skip]]);
@@ -73,7 +73,7 @@ export const STEPS = [
       if (!alive(tok)) return;
       // Re-read on a controller that already has results: a different MAC means a different controller.
       const mac = ctx.cur.identity.mac;
-      if (mac && fields.mac && mac !== fields.mac) { ui.status(''); return banner(t('err.otherController', { name: esc(ctx.cur.label) })); }
+      if (mac && fields.mac && mac !== fields.mac) { ui.status(''); return toast(t('err.otherController', { name: esc(ctx.cur.label) })); }
       const id = Object.assign(ctx.cur.identity, fields);
       for (const [k, ev] of Object.entries(evidence)) E(k, ev);
       const bat = dev().battery(ctx.S);
@@ -374,7 +374,7 @@ export const STEPS = [
       if (!ctx.hid.dev || !ctx.transport?.startsWith('bt')) return ctx.manual ? go(ctx.stepIdx - 1) : next(); // no Bluetooth link to measure
       const t0 = performance.now();
       resetLink();
-      this.onDisconnect = () => { evalBt(true); banner(t('err.btDropped')); next(); };
+      this.onDisconnect = () => { evalBt(true); toast(t('err.btDropped')); next(); };
       ui.actions([[t('act.skip'), skip]]);
       this.paint = () => {
         const l = ctx.link, el = (performance.now() - t0) / 1000;

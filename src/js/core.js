@@ -52,7 +52,7 @@ export const ctx = {
 
 export const save = () => { if (!ctx.demo && !lsSet('ct-session', ctx.session)) warnStorage(); };
 let storageWarned = false;
-function warnStorage() { if (!storageWarned) { storageWarned = true; banner(t('err.storage')); } }
+function warnStorage() { if (!storageWarned) { storageWarned = true; toast(t('err.storage')); } }
 
 const fresh = new Set(); // tests measured since the current step started
 export function T(key, status, value, detail = '') { ctx.cur.tests[key] = { status, value, detail }; fresh.add(key); save(); }
@@ -84,14 +84,45 @@ export const ui = {
   },
 };
 
-export function banner(msg, actions = []) {
-  const b = $('#banner'); if (!b) return;
-  b.hidden = false;
-  b.innerHTML = `<p>${msg}</p>`;
-  for (const [label, fn] of actions) { const btn = document.createElement('button'); btn.className = 'btn'; btn.textContent = label; btn.onclick = fn; b.appendChild(btn); }
-  const x = document.createElement('button'); x.className = 'btn ghost'; x.textContent = t('act.dismiss'); x.onclick = hideBanner; b.appendChild(x);
+// One notification at a time, floating over the page: it never moves what is under it, and a new one replaces the last.
+// Leaves by itself (hover or focus holds it) unless something has to be done about it.
+const ICON = {
+  info: '<path d="M7 7h10c3 0 4.5 3 4.5 7.5S20 19 18.5 19 16 15.5 15 15.5H9C8 15.5 7 19 5.5 19S2.5 19 2.5 14.5 4 7 7 7Z"/><path d="M7 10v3M5.5 11.5h3M16 10.5h.01M18 12.5h.01"/>',
+  ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  warn: '<path d="M12 4 21.5 20h-19Z"/><path d="M12 10v4.5M12 17.200h.01"/>',
+};
+let toastTimer = 0;
+export function toast(msg, actions = [], kind = 'warn', ms = kind === 'warn' && actions.length ? 0 : 8000) {
+  clearTimeout(toastTimer);
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  if (kind === 'warn') el.setAttribute('role', 'alert');
+  el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[kind]}</svg><div class="toast-body"><div>${msg}</div></div>
+    <button class="toast-x" aria-label="${esc(t('act.dismiss'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>`;
+  if (actions.length) {
+    const row = document.createElement('div'); row.className = 'actions';
+    for (const [label, fn, lang] of actions) { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = label; if (lang) b.lang = lang; b.onclick = () => { clearToast(); fn(); }; row.append(b); }
+    el.querySelector('.toast-body').append(row);
+  }
+  el.querySelector('.toast-x').onclick = clearToast;
+  $('#toasts').replaceChildren(el);
+  if (!ms) return;
+  const arm = () => { clearTimeout(toastTimer); toastTimer = setTimeout(clearToast, ms); }, hold = () => clearTimeout(toastTimer);
+  el.onmouseenter = el.onfocusin = hold; el.onmouseleave = el.onfocusout = arm;
+  arm();
 }
-export const hideBanner = () => { const b = $('#banner'); if (b) b.hidden = true; };
+export function clearToast() {
+  clearTimeout(toastTimer);
+  const el = $('#toasts')?.firstElementChild; if (!el) return;
+  el.classList.add('out'); setTimeout(() => el.remove(), 220);
+}
+
+// Copies to the clipboard and says so. Resolves false where the browser blocks it.
+export async function copyText(text, done) {
+  try { await navigator.clipboard.writeText(text); } catch { return false; }
+  toast(done, [], 'ok', 3000);
+  return true;
+}
 
 // Confirmation in a native modal dialog. Resolves true only for the named action.
 export function sure(msg, label, danger = true) {
@@ -153,7 +184,7 @@ function gate(i) {
 export function samePad() {
   const pid = ctx.cur.identity.pid;
   if (!pid || ctx.hid.dev.productId.toString(16).toUpperCase().padStart(4, '0') === pid) return true;
-  banner(t('err.otherController', { name: esc(ctx.cur.label) }));
+  toast(t('err.otherController', { name: esc(ctx.cur.label) }));
   return false;
 }
 
@@ -214,7 +245,7 @@ ctx.hid.onDisconnect = () => {
   if (ctx.link) ctx.link.disc++;
   ctx.S = null;
   if (ctx.step?.onDisconnect) ctx.step.onDisconnect();
-  else if (ctx.step) banner(t('err.disconnected'), [[t('act.reconnect'), reconnect]]);
+  else if (ctx.step) toast(t('err.disconnected'), [[t('act.reconnect'), reconnect]]);
 };
 
 export const resetLink = () => { ctx.link = { n: 0, drops: 0, last: 0, t0: 0, counter: 0, disc: 0, maxGap: 0, saw11: false, hidden: false }; };
@@ -257,21 +288,21 @@ const LINUX_RULE = 'KERNEL=="hidraw*", ATTRS{idVendor}=="054c", ATTRS{idProduct}
 
 export async function connect() {
   if (ctx.demo) return true;
-  if (!Hid.supported()) { banner(t('err.noWebhid')); return false; }
+  if (!Hid.supported()) { toast(t('err.noWebhid')); return false; }
   const res = await ctx.hid.request(ctx.device.filters);
   if (res.error) {
     if (res.error === 'cancel') return false;
     const linux = /Linux/.test(navigator.userAgent) && !/Android|CrOS/.test(navigator.userAgent);
     if (res.error === 'open' && linux) {
-      banner(`${t('err.openLinux')}<pre class="code">${esc(LINUX_RULE)}</pre><p class="small">${t('err.openLinux2')}</p>`, [[t('act.copy'), () => navigator.clipboard?.writeText(LINUX_RULE)]]);
-    } else banner(t('err.' + res.error));
+      toast(`${t('err.openLinux')}<pre class="code">${esc(LINUX_RULE)}</pre><p class="small">${t('err.openLinux2')}</p>`, [[t('act.copy'), () => copyText(LINUX_RULE, t('act.copied'))]]);
+    } else toast(t('err.' + res.error));
     return false;
   }
   ctx.S = null; ctx.prevT = 0;
   ctx.transport = ctx.device.initialTransport(res.device);
   for (let i = 0; i < 30 && !ctx.S; i++) await sleep(100);
-  if (!ctx.S) { banner(t('err.noData')); return false; }
-  hideBanner();
+  if (!ctx.S) { toast(t('err.noData')); return false; }
+  clearToast();
   return true;
 }
 

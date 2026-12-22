@@ -67,9 +67,6 @@ pre.code { background: var(--raise); border: 1px solid var(--rule); padding: 14p
 .star:hover svg { fill: var(--signal); stroke: var(--signal); }
 .star .count { border-left: 1px solid var(--rule); padding-left: 8px; font-variant-numeric: tabular-nums; }
 
-.hintbar, .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 12px max(var(--pad), (100% - var(--max)) / 2 + var(--pad));
-  border-bottom: 1px solid var(--rule); background: var(--raise); font-size: var(--t-sm); }
-.banner { border-left: 0; } .banner p { margin: 0; flex: 1 1 300px; max-width: 80ch; } .banner pre { flex-basis: 100%; margin: 0; }
 
 /* Buttons and inputs */
 .btn { font: inherit; font-size: var(--t-sm); font-weight: 550; min-height: 44px; padding: 0 20px; border-radius: 3px; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer;
@@ -240,7 +237,7 @@ details p { margin: 0 0 18px; }
   @keyframes fade { from { opacity: 0; } }
 }
 @media print {
-  .bar, .hintbar, .banner, .noprint, .seo, .foot, .rail, .stage { display: none !important; }
+  .bar, .toasts, .noprint, .seo, .foot, .rail, .stage { display: none !important; }
   body { background: #fff; color: #000; font-size: 11pt; } .app { display: block; padding: 0; max-width: none; min-height: 0; }
   .panel { max-width: none; }
   [data-view=report] .stage { display: none; }
@@ -292,8 +289,8 @@ details p { margin: 0 0 18px; }
 .rail li button:hover { color: var(--ink); background: var(--raise); }
 .rail li button[aria-current] { color: var(--ink); font-weight: 650; border-left-color: var(--signal); }
 .rail > .btn { width: 100%; margin-top: 12px; padding: 0 12px; }
-body[data-view=run] { height: 100svh; display: flex; flex-direction: column; overflow: hidden; } /* a message on top takes room from the test, not from the screen */
-[data-view=run] .bar, [data-view=run] .banner { flex: none; } [data-view=run] #langHint { display: none; }
+body[data-view=run] { height: 100svh; display: flex; flex-direction: column; overflow: hidden; }
+[data-view=run] .bar { flex: none; }
 [data-view=run] .app { flex: 1 1 0; width: 100%; min-height: 0; padding: 24px var(--pad); row-gap: 16px; column-gap: clamp(20px, 2.4vw, 56px); overflow: hidden;
   grid-template-columns: clamp(184px, 14vw, 260px) minmax(0, 1fr) clamp(340px, 31vw, 620px); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 [data-view=run] .rail { grid-column: 1; grid-row: 1; overflow-y: auto; scrollbar-width: none; }
@@ -356,3 +353,17 @@ body[data-view=run] { height: 100svh; display: flex; flex-direction: column; ove
   .rail li button { min-height: 36px; } .run .hint { display: none; } .run .actions { margin-top: 8px; } .meters { gap: 10px; }
   .keys li { padding: 1px 8px; }
 }
+
+/* Notifications: one at a time, top left over the page like the console's own; they never push the content. */
+.toasts { position: fixed; z-index: 20; top: 10px; left: 10px; width: min(440px, calc(100vw - 20px)); pointer-events: none; }
+.toast { pointer-events: auto; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 12px 8px 12px 14px; border: 1px solid var(--rule); border-radius: 6px;
+  background: color-mix(in srgb, var(--raise) 94%, transparent); backdrop-filter: blur(12px); box-shadow: 0 10px 30px rgb(0 0 0 / .28); color: var(--ink); font-size: var(--t-sm); line-height: 1.45; animation: toast-in .32s var(--out) both; }
+.toast.out { animation: toast-out .2s var(--io) both; }
+.toast svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.toast.ok > svg { color: var(--pass); } .toast.warn > svg { color: var(--warn); }
+.toast-body { min-width: 0; } .toast .actions { margin: 10px 0 0; } .toast pre { margin: 10px 0; max-height: 30svh; overflow: auto; font-size: 12px; } .toast p { margin: 0; }
+.toast-x { align-self: start; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 3px; color: var(--ink-2); cursor: pointer; } .toast-x svg { width: 18px; height: 18px; } .toast-x:hover { color: var(--ink); }
+@keyframes toast-in { from { opacity: 0; transform: translateX(-24px); } } @keyframes toast-out { to { opacity: 0; transform: translateX(-24px); } }
+.btn.icon { display: inline-flex; align-items: center; gap: 8px; } .btn.icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.demo-tag { width: max-content; margin: 0 0 8px 12px; padding: 1px 8px; border: 1px solid var(--signal); border-radius: 3px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 1100px) { .demo-tag { margin: 0; flex: none; } }

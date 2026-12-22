@@ -43,8 +43,7 @@
     <a class="star" href="{{REPO}}" rel="noopener"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 8l5.2-.7Z"/></svg><span>{{nav.star}}</span>{{{STARS}}}</a>
   </div>
 </header>
-<div id="langHint" class="hintbar" hidden><span>{{langHint.text}}</span> <a href="#">{{langHint.link}}</a> <button class="btn ghost">{{langHint.dismiss}}</button></div>
-<div id="banner" class="banner" role="alert" hidden></div>
+<div id="toasts" class="toasts" role="status"></div>
 
 <main id="main" class="app">
   <div class="stage" id="stage" aria-hidden="true"></div>
@@ -59,7 +58,9 @@
   </section>
 
   <nav id="rail" class="rail" hidden aria-label="{{run.steps}}">
+    <p id="railDemo" class="demo-tag">{{demo.tag}}</p>
     <ol></ol>
+    <button class="btn" id="railReal">{{demo.real}}</button>
     <button class="btn" id="railAll">{{act.continueAll}}</button>
     <button class="btn" id="railReport">{{act.report}}</button>
   </nav>

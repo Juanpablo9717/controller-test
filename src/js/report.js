@@ -1,7 +1,7 @@
 // Grading, verdict, report / comparison / "my controllers" rendering and exports.
 import { $, $$, esc, gradeLow, gradeHigh, worst, downloadFile, environment } from './util.js';
 import { t, num, fmtDate } from './i18n.js';
-import { ctx, LIMITS, TESTS, T, E, L, txt, missingTests, save, saveLog, saveRegistry, saveSummary, history, forget, sure, banner, setOutput, stopRun } from './core.js';
+import { ctx, LIMITS, TESTS, T, E, L, txt, missingTests, save, saveLog, saveRegistry, saveSummary, history, forget, sure, toast, copyText, setOutput, stopRun } from './core.js';
 import { beaconTest } from './metrics.js';
 
 // Shapes carry state together with the word, never colour alone.
@@ -120,6 +120,7 @@ export function showReport(c) {
   const row = ([k]) => { const x = c.tests[k] || { status: 'na', value: '' }; return `<tr><th scope="row">${testName(k)}<div class="small">${esc(txt(x.detail))}</div></th><td class="num">${esc(txt(x.value))}</td><td>${badge(x.status)}</td></tr>`; };
   const issues = TESTS.filter(([k]) => ['fail', 'warn'].includes(c.tests[k]?.status));
   const miss = missingTests(c).length;
+  const copyBtn = `<button class="btn icon" id="rCopy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="12" rx="1.5"/><path d="M15.5 8.5V5A1.5 1.5 0 0 0 14 3.5H6A1.5 1.5 0 0 0 4.5 5v9A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>${t('act.copyReport')}</button>`;
   ctx.cur = c;
   ctx.hooks.view('report');
   ctx.pad?.setCamera('three'); ctx.pad?.setTurntable(false); ctx.pad?.update(null, [0, 0, 0], null);
@@ -131,11 +132,11 @@ export function showReport(c) {
       <p class="meta"><input id="lbl" class="input inline" value="${esc(c.label)}" aria-label="${esc(t('report.name'))}"> · ${esc(t(id.modelKey || 'ds4.model.unknown'))}${id.mac ? ' · …' + esc(id.mac.slice(-5)) : ''} · ${esc(fmtDate(c.date))}</p>
     </header>
     <div class="actions noprint">
-      ${ctx.demo ? `<button class="btn primary" id="rNext">${t('demo.real')}</button>` : `${miss ? `<button class="btn primary" id="rResume">${t('act.resume', { n: miss })}</button>` : ''}
+      ${ctx.demo ? `<button class="btn primary" id="rNext">${t('demo.real')}</button>${copyBtn}` : `${miss ? `<button class="btn primary" id="rResume">${t('act.resume', { n: miss })}</button>` : ''}
       <button class="btn ${miss ? '' : 'primary'}" id="rNext">${t('act.testAnother')}</button>
+      ${copyBtn}
       <button class="btn" id="rCompare">${t('act.compare')}</button>
       <button class="btn" onclick="print()">${t('act.print')}</button>
-      <button class="btn" id="rExport">${t('act.exportSummary')}</button>
       <button class="btn danger" id="rDelete">${t('act.delete')}</button>`}
     </div>
     ${issues.length ? `<section><h2>${t('report.issues')}</h2><table class="tbl">${issues.map(row).join('')}</table></section>` : ''}
@@ -156,6 +157,10 @@ export function showReport(c) {
     <section><h2>${t('report.manual')}</h2><ul class="list">${t('report.manualList').split('|').map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>
 `;
   $('#rNext').onclick = () => ctx.hooks.start();
+  $('#rCopy').onclick = async () => {
+    const text = reportText(c);
+    if (!(await copyText(text, t('report.copied')))) downloadFile('controller-report.txt', text, 'text/plain');
+  };
   $('#lbl').onchange = e => {
     c.label = e.target.value.trim() || c.label; save();
     const r = c.identity.mac && ctx.registry[c.identity.mac];
@@ -165,7 +170,6 @@ export function showReport(c) {
   $('#rDelete').onclick = () => remove({ date: c.date }, t('confirm.deleteTest', { date: fmtDate(c.date) }), t('act.delete'), showMine);
   $('#rResume')?.addEventListener('click', () => ctx.hooks.resume(c));
   $('#rCompare').onclick = showCompare;
-  $('#rExport').onclick = exportSummary;
   $('#panel').focus({ preventScroll: true });
 }
 
@@ -226,12 +230,24 @@ export function showMine() {
 async function remove(what, msg, label, then) {
   if (!(await sure(msg, label))) return;
   const open = $$('details[open] [data-pad]').map(b => b.dataset.pad);
-  if (!(await forget(what))) return banner(t('err.delete'));
+  if (!(await forget(what))) return toast(t('err.delete'));
   saveSummary(summaryMarkdown());
   then();
   for (const mac of open) { const d = $$('[data-pad]').find(b => b.dataset.pad === mac)?.closest('details'); if (d) d.open = true; }
 }
 const bindDelete = (root, then) => { for (const b of $$('[data-del]', root)) b.onclick = () => remove({ date: b.dataset.del }, t('confirm.deleteTest', { date: fmtDate(b.dataset.del) }), t('act.delete'), then); };
+
+// One report as plain text that reads well pasted anywhere. The MAC stays out: it identifies the controller.
+export function reportText(c) {
+  const v = verdict(c), ev = evidenceLevel(c), id = c.identity;
+  const untested = TESTS.filter(([k]) => (c.tests[k]?.status || 'na') === 'na').map(([k]) => testName(k));
+  const line = ([k]) => { const x = c.tests[k]; return x && x.status !== 'na' && `- ${testName(k)}: ${[t('st.' + x.status), txt(x.value), ['warn', 'fail'].includes(x.status) && txt(x.detail)].filter(Boolean).join(' · ')}`; };
+  return [`${c.label}: ${t('verdict.' + v.cls)}`, v.why, '',
+    [t(id.modelKey || 'ds4.model.unknown'), id.board, id.fw && `${t('field.fw')} ${id.fw}`, fmtDate(c.date)].filter(Boolean).join(' · '), '',
+    t('report.components'), ...TESTS.map(line).filter(Boolean), untested.length ? `- ${t('st.na')}: ${untested.join(', ')}` : null, '',
+    `${t('report.evidence')}: ${t('auth.' + ev.lvl)}`, ...Object.entries(c.evidence || {}).map(([k, e]) => `- ${t('ev.name.' + k)}: ${t('st.' + e.status)}`), t('report.evidenceNote').split('. ')[0] + '.', '',
+    $('link[rel=canonical]')?.href].filter(x => x != null).join('\n') + '\n';
+}
 
 // Plain-text summary, easy to share or paste anywhere.
 export function summaryMarkdown() {
@@ -252,9 +268,7 @@ export function summaryMarkdown() {
   return lines.join('\n') + '\n';
 }
 // Copies the summary to the clipboard; falls back to a download where clipboard access is blocked.
-export async function exportSummary(e) {
+export async function exportSummary() {
   const md = summaryMarkdown();
-  try { await navigator.clipboard.writeText(md); } catch { return downloadFile('controller-summary.md', md, 'text/markdown'); }
-  const b = e?.currentTarget; if (!b) return;
-  const label = b.textContent; b.textContent = t('act.copied'); setTimeout(() => { b.textContent = label; }, 1500);
+  if (!(await copyText(md, t('act.copied')))) downloadFile('controller-summary.md', md, 'text/markdown');
 }

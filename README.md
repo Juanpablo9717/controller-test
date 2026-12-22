@@ -4,6 +4,14 @@ Open-source controller tester that runs in the browser. It does a full **DualSho
 
 **Live:** https://juanpablo9717.github.io/controller-test/ (Spanish: `/es/`)
 
+## What you can do
+
+- **Full test**: a guided run of about 4 minutes that ends in a report you can copy, print or compare.
+- **One test**: open any test from the list, repeat it, or go back to what is missing.
+- **Live**: watch several controllers side by side, each with its own lightbar color.
+- **My controllers**: results are kept per controller. Open or delete one test, a controller, or everything.
+- **Demo**: see every test run on a simulated controller, no hardware needed. Nothing is saved.
+
 ## Safety
 
 The tool only diagnoses. It reads GET feature reports (firmware 0xA3, calibration 0x02/0x05, MAC 0x12, 0x81, 0x86) and sends only volatile output reports: rumble and lightbar (0x05 over USB, 0x11 over Bluetooth). `sendFeatureReport` is never called, so it can't write firmware, calibration, flash or pairing data. See [`src/js/hid.js`](src/js/hid.js).
@@ -22,7 +30,7 @@ Pairing over Bluetooth unlinks the DS4 from its PS4. To pair it back, connect it
 ## Run locally
 
 ```bash
-node scripts/build.mjs      # writes dist/ (Node 18+, no dependencies)
+SITE_URL=http://localhost:8766/ node scripts/build.mjs   # writes dist/ (Node 18+, no dependencies)
 python3 bin/server.py       # http://localhost:8766, also saves results to data/
 ```
 
@@ -40,8 +48,10 @@ src/js/demo.js        simulated controller behind "See a demo"
 src/js/report.js      grading, verdict, report, exports
 src/js/hid.js         WebHID wrapper (read-only by construction)
 src/js/devices/ds4.js DualShock 4 protocol: parsing, identity, output
-src/js/pad3d.js       procedural Three.js controller (tree-shaken build vendored in src/vendor)
-src/js/pad2d.js       SVG fallback (no WebGL, mobile, print)
+src/js/multi.js       live view of several controllers
+src/js/metrics.js     optional anonymous counter, client side
+src/js/pad3d.js       3D controller: loads src/models/ds4.glb and splits it into parts (tree-shaken Three.js in src/vendor)
+src/js/pad2d.js       SVG fallback when WebGL or the model is unavailable
 scripts/build.mjs     builds every language x page, sitemap, manifest and the offline service worker
 worker/               optional anonymous counter (Cloudflare Worker + D1)
 ```

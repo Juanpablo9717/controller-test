@@ -1,7 +1,7 @@
 // Entry point: boot, views, compatibility screens, basic (Gamepad API) mode, 3D/2D pad.
 import { $, $$, esc, environment, lsGet, lsSet, sleep } from './util.js';
 import { t, num } from './i18n.js';
-import { ctx, txt, go, save, stopRun, loadRegistry, missingTests, doneButtons, resetLink, banner, ui, jump, advance, continueAll, lastStep, hideBanner, sure } from './core.js';
+import { ctx, txt, go, save, stopRun, loadRegistry, missingTests, doneButtons, resetLink, toast, ui, jump, advance, continueAll, lastStep, clearToast, sure } from './core.js';
 import { STEPS } from './steps.js';
 import { finishController, showReport, showCompare, showMine, badge, shape } from './report.js';
 import { createPad2D } from './pad2d.js';
@@ -51,6 +51,8 @@ function renderRail(i) {
   // Narrow windows show the list as a strip: keep the current test in sight.
   const ol = $('#rail ol'), c = $('#rail [aria-current]'); if (c) ol.scrollLeft = c.offsetLeft - (ol.clientWidth - c.offsetWidth) / 2;
   const some = Object.values(ctx.cur?.tests || {}).some(x => x.status !== 'na');
+  $('#railDemo').hidden = !ctx.demo;
+  $('#railReal').hidden = i < 0 || !ctx.demo;
   $('#railReport').hidden = i < 0 || !some;
   $('#railAll').hidden = i < 0 || !ctx.manual || !missingTests(ctx.cur, true).some(k => STEPS.some((s, j) => j <= lastStep() && s.keys?.includes(k)));
 }
@@ -99,12 +101,12 @@ async function startDemo() {
   ctx.cur = { label: t('demo.name'), identity: {}, tests: {}, evidence: {}, raw: {} };
   while (!ctx.S) await sleep(20); // the first report tells the connection type
   resetLink();
-  banner(t('demo.note'), [[t('demo.real'), start]]);
+  toast(t('demo.note'), [], 'info', 6000);
   go(STEPS.findIndex(s => s.id === 'identity'));
 }
 function endDemo() {
   if (!ctx.demo) return;
-  demo.unplug(); ctx.demo = false; ctx.cur = null; hideBanner();
+  demo.unplug(); ctx.demo = false; ctx.cur = null; clearToast();
 }
 
 // Re-runs only the steps whose tests ended as "not tested", keeping every other result.
@@ -234,10 +236,12 @@ function langHint() {
   const other = $('link[rel=alternate][hreflang]:not([hreflang=x-default]):not([hreflang="' + document.documentElement.lang + '"])');
   const userLang = (navigator.language || '').slice(0, 2);
   if (!other || other.hreflang !== userLang || lsGet('ct-langhint', false)) return;
-  const b = $('#langHint');
-  b.hidden = false;
-  b.querySelector('a').href = other.href;
-  b.querySelector('button').onclick = () => { lsSet('ct-langhint', true); b.hidden = true; };
+  // Offered once, after the page has settled, and only where nothing is being tested.
+  setTimeout(() => {
+    if (document.body.dataset.view !== 'home') return;
+    lsSet('ct-langhint', true);
+    toast(t('langHint.text'), [[t('langHint.link'), () => { location.href = other.href; }, other.hreflang]], 'info', 12000);
+  }, 1200);
 }
 
 async function stats() {
@@ -258,6 +262,7 @@ $('#navMine').onclick = leaveFor(showMine);
 $('#navCompare').onclick = leaveFor(showCompare);
 // The list of tests is the picker: open the run with nothing started but the first buttons test.
 $('#pick').onclick = async () => { await start(); if (ctx.stepIdx === 0) jump(STEPS.findIndex(s => s.id === 'buttons')); };
+$('#railReal').onclick = start;
 $('#railReport').onclick = finishController;
 $('#railAll').onclick = continueAll;
 $('#navMulti').onclick = leaveFor(showMulti);

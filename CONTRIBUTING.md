@@ -19,6 +19,8 @@ python3 bin/server.py 8766
 
 WebHID needs `http://localhost` or HTTPS; opening the file directly will not work.
 
+No controller at hand? "See a demo" on the home page runs every test on a simulated one (`src/js/demo.js`). Test with real hardware before changing anything in `src/js/devices/`.
+
 ## Ways to help
 
 - **Report a controller result**: open an issue with the "Controller report" template (model, board, firmware, OS, browser). Never include MAC addresses.

@@ -22,7 +22,6 @@
   "cta.supported": "Supported now: DualShock 4 (V1 and V2). DualSense and others are planned.",
   "langHint.text": "This page is also available in Spanish.",
   "langHint.link": "Ver en español",
-  "langHint.dismiss": "Dismiss",
   "seo.checks.h": "What it checks",
   "seo.checks.list": "Stick drift|Offset of each stick at rest, with a suggested deadzone.|Stick range and circularity|How far and how round each stick travels.|Return to center|Where each stick settles half a second after you let go.|Buttons and D-pad|All 18 inputs, including L3/R3, PS and the touchpad click.|Triggers|Analog travel of L2 and R2 from rest to full press.|Touchpad|Surface coverage and two-finger detection.|Gyro and accelerometer|Noise at rest and response on all three axes.|Rumble and lightbar|Both motors and the LED, confirmed by you.|Connection|Report rate and lost frames over USB and Bluetooth.|Battery|Current charge and whether it charges over USB. Battery health can't be read by software.|Authenticity signs|Firmware, calibration and board data compared with Sony's format. Evidence, not proof.",
   "seo.how.h": "How it works",
@@ -408,8 +407,11 @@
   "rail.connected": "connected",
   "cta.demo": "See a demo",
   "demo.name": "Demo controller",
-  "demo.note": "<b>Demo</b> · simulated controller. Nothing is saved.",
+  "demo.note": "Simulated controller. Nothing is saved.",
   "demo.real": "Test a real controller",
   "demo.identity": "A simulated controller: it presses, moves and answers by itself.",
-  "verdict.why.saved": "Your results so far are saved."
+  "verdict.why.saved": "Your results so far are saved.",
+  "act.copyReport": "Copy report",
+  "report.copied": "Report copied",
+  "demo.tag": "Demo"
 }
