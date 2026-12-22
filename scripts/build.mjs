@@ -36,7 +36,7 @@ try {
 
 rmSync(OUT, { recursive: true, force: true });
 cpSync(SRC, join(OUT, 'src'), { recursive: true, filter: p => !p.includes(`${SRC}/i18n`) && !p.endsWith('index.html') });
-for (const f of ['icon.svg', 'icon-192.png', 'icon-512.png', 'og.png']) try { cpSync(join(SRC, 'static', f), join(OUT, f)); } catch {}
+for (const f of ['icon.svg', 'icon-192.png', 'icon-512.png', 'og.png', 'google155833fd134e4c0c.html']) try { cpSync(join(SRC, 'static', f), join(OUT, f)); } catch {}
 rmSync(join(OUT, 'src', 'static'), { recursive: true, force: true });
 
 const tpl = readFileSync(join(SRC, 'index.html'), 'utf8');
@@ -90,7 +90,7 @@ const walk = d => { for (const f of readdirSync(d)) { const p = join(d, f); stat
 walk(OUT);
 const hash = createHash('sha256');
 for (const f of files.sort()) hash.update(f).update(readFileSync(f));
-const precache = files.map(f => relative(OUT, f).replace(/\\/g, '/')).filter(f => !/^(404\.html|robots\.txt|sitemap\.xml|og\.png)$/.test(f) && !f.includes('LICENSE')).map(f => f.replace(/(^|\/)index\.html$/, '$1'));
+const precache = files.map(f => relative(OUT, f).replace(/\\/g, '/')).filter(f => !/^(404\.html|robots\.txt|sitemap\.xml|og\.png|google\w+\.html)$/.test(f) && !f.includes('LICENSE')).map(f => f.replace(/(^|\/)index\.html$/, '$1'));
 const sw = readFileSync(join(ROOT, 'scripts', 'sw.template.js'), 'utf8')
   .replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__PRECACHE__', JSON.stringify(precache.map(f => BASE + f)));
 writeFileSync(join(OUT, 'sw.js'), sw);
