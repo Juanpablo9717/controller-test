@@ -56,9 +56,9 @@ scripts/build.mjs     builds every language x page, sitemap, manifest and the of
 worker/               optional anonymous counter (Cloudflare Worker + D1)
 ```
 
-Search landing pages (`drift`, `fake`, `ps4`) are entries of `PAGES` in `scripts/build.mjs`; their text is `page.<name>.*` in `src/i18n`. The limits they quote come from `LIMITS`, so change both together.
+Search landing pages (`drift`, `fake`, `ps4`) are entries of `SLUGS` in `scripts/build.mjs`; their text is `page.<name>.*` in `src/i18n`. The limits they quote come from `LIMITS`, so change both together.
 
-To add a controller, add a module in `src/js/devices/` (filters, buttons, parse, identity, output), its `<device>.*` strings, and a landing page in `PAGES`. Thresholds live in `LIMITS` in `src/js/core.js`.
+To add a controller, add a module in `src/js/devices/` (filters, buttons, parse, identity, output), its `<device>.*` strings, and a landing page in `SLUGS`. Thresholds live in `LIMITS` in `src/js/core.js`.
 
 ## Anonymous metrics (optional)
 

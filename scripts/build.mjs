@@ -14,7 +14,14 @@ const STATS = (process.env.STATS_URL || '').replace(/\/$/, '');
 const REPO_SLUG = process.env.GITHUB_REPOSITORY || 'Juanpablo9717/controller-test';
 const REPO = `https://github.com/${REPO_SLUG}`;
 const LANGS = ['en', 'es'];       // first one is the default (x-default)
-const PAGES = ['home', 'ps4', 'drift', 'fake'];
+// Page -> path. One English name for every language; other languages live under /<lang>/.
+const SLUGS = { home: '', ps4: 'ps4-controller-test/', drift: 'stick-drift-test/', fake: 'fake-controller-check/' };
+const PAGES = Object.keys(SLUGS);
+// Earlier addresses, kept as redirects because they were shared and sent to search engines.
+const MOVED = {
+  'ps4-stick-drift-test/': ['en', 'drift'], 'fake-ps4-controller-check/': ['en', 'fake'],
+  'es/probar-control-ps4/': ['es', 'ps4'], 'es/test-de-drift-ps4/': ['es', 'drift'], 'es/control-ps4-original-o-falso/': ['es', 'fake'],
+};
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dicts = Object.fromEntries(LANGS.map(l => [l, JSON.parse(readFileSync(join(SRC, 'i18n', l + '.json'), 'utf8'))]));
@@ -25,7 +32,8 @@ for (const l of LANGS.slice(1)) {
 // Page copy: escaped text plus [label](https://...) links; blank line = new paragraph.
 const rich = s => esc(s).replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>');
 const paras = s => s.split('\n\n').map(p => `<p>${rich(p)}</p>`).join('');
-const url = (lang, page) => SITE + dicts[lang][`page.${page}.slug`];
+const path = (lang, page) => (lang === LANGS[0] ? '' : `${lang}/`) + SLUGS[page];
+const url = (lang, page) => SITE + path(lang, page);
 
 let stars = '';
 try {
@@ -70,7 +78,7 @@ for (const lang of LANGS) for (const page of PAGES) {
   const html = tpl
     .replace(/\{\{\{(\w+)\}\}\}/g, (_, k) => { if (!(k in special)) throw new Error(`unknown {{{${k}}}}`); return special[k]; })
     .replace(/\{\{([\w.-]+)\}\}/g, (_, k) => k in special ? esc(special[k]) : esc(get(k)));
-  const dir = join(OUT, d[`page.${page}.slug`]);
+  const dir = join(OUT, path(lang, page));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'index.html'), html);
 }
@@ -94,4 +102,11 @@ const precache = files.map(f => relative(OUT, f).replace(/\\/g, '/')).filter(f =
 const sw = readFileSync(join(ROOT, 'scripts', 'sw.template.js'), 'utf8')
   .replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__PRECACHE__', JSON.stringify(precache.map(f => BASE + f)));
 writeFileSync(join(OUT, 'sw.js'), sw);
+
+// Written last so the redirects stay out of the offline cache. GitHub Pages has no server redirects; an instant refresh is the equivalent.
+for (const [from, [lang, page]] of Object.entries(MOVED)) {
+  const to = url(lang, page);
+  mkdirSync(join(OUT, from), { recursive: true });
+  writeFileSync(join(OUT, from, 'index.html'), `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>${esc(dicts[lang][`page.${page}.title`])}</title><link rel="canonical" href="${to}"><meta http-equiv="refresh" content="0; url=${to}"><a href="${to}">${to}</a></html>\n`);
+}
 console.log(`built ${LANGS.length * PAGES.length} pages, ${precache.length} precached files -> dist/ (site ${SITE}${STATS ? ', stats on' : ''})`);
