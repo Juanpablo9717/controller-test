@@ -15,6 +15,8 @@ SHAPE.ok = SHAPE.pass; SHAPE.sus = SHAPE.warn; SHAPE.bad = SHAPE.fail;
 export const shape = st => SHAPE[st] || SHAPE.na;
 export const badge = (st, label = t('st.' + st)) => `<span class="st ${st}">${SHAPE[st] || SHAPE.na}${esc(label)}</span>`;
 const testName = k => t('test.' + k);
+// What a fault means and what to do about it: one text per kind of test, shared by both sides.
+export const fixText = k => t('fix.' + k.replace(/^[lr]_|_[lr]$/g, ''));
 
 export function evalUsb() {
   const c = ctx.cur;
@@ -54,12 +56,14 @@ const incomplete = n => t('verdict.why.incomplete', { n }) + (ctx.demo ? '' : ' 
 export function verdict(c) {
   const of = tier => TESTS.filter(x => x[1] === tier).map(([k]) => ({ k, ...(c.tests[k] || { status: 'na' }) }));
   const crit = of('crit'), sec = of('sec');
-  const list = a => a.map(x => `${testName(x.k)} (${txt(x.value)})`).join('; ');
+  const list = a => a.map(x => testName(x.k)).join('; ');
   const cf = crit.filter(x => x.status === 'fail'), cw = crit.filter(x => x.status === 'warn'), cn = crit.filter(x => x.status === 'na');
   const sf = sec.filter(x => x.status === 'fail'), ev = evidenceLevel(c);
-  if (cf.length) return { cls: 'fail', why: t('verdict.why.fail', { list: list(cf) }) + (cn.length >= 2 ? '. ' + incomplete(cn.length) : '') };
-  if (cn.length >= 2) return { cls: 'na', why: incomplete(cn.length) };
-  if (cw.length || sf.length || ev.lvl === 'high') return { cls: 'warn', why: [cw.length && t('verdict.why.wear', { list: list(cw) }), sf.length && t('verdict.why.minor', { list: list(sf) }), ev.lvl === 'high' && t('verdict.why.fake')].filter(Boolean).join(' · ') };
+  const all = (...a) => a.filter(Boolean).join('. ').replace(/\.\./g, '.');
+  const minor = sf.length && t('verdict.why.minor', { list: list(sf) }), missing = cn.length >= 2 && incomplete(cn.length);
+  if (cf.length) return { cls: 'fail', why: all(t('verdict.why.fail', { list: list(cf) }), minor, missing) };
+  if (cn.length >= 2) return { cls: 'na', why: all(cw.length && t('verdict.why.wear', { list: list(cw) }), minor, missing) };
+  if (cw.length || sf.length || ev.lvl === 'high') return { cls: 'warn', why: [cw.length && t('verdict.why.wear', { list: list(cw) }), sf.length && t('verdict.why.minor', { list: list(sf) }), ev.lvl === 'high' && t('verdict.why.fake')].filter(Boolean).join('. ') };
   const untested = [...cn, ...sec.filter(x => x.status === 'na')].map(x => testName(x.k));
   return { cls: 'pass', why: t('verdict.why.pass') + (untested.length ? ' ' + t('verdict.why.untested', { list: untested.join(', ') }) : '') };
 }
@@ -117,7 +121,8 @@ const failAnchors = c => [
 
 export function showReport(c) {
   const id = c.identity, v = verdict(c), ev = evidenceLevel(c), na = t('common.na');
-  const row = ([k]) => { const x = c.tests[k] || { status: 'na', value: '' }; return `<tr><th scope="row">${testName(k)}<div class="small">${esc(txt(x.detail))}</div></th><td class="num">${esc(txt(x.value))}</td><td>${badge(x.status)}</td></tr>`; };
+  const row = ([k]) => { const x = c.tests[k] || { status: 'na', value: '' }; return `<tr><th scope="row">${testName(k)}<div class="small">${esc(txt(x.detail))}</div></th><td class="num">${x.status === 'na' ? '' : esc(txt(x.value))}</td><td>${badge(x.status)}</td></tr>`; };
+  const issue = ([k]) => { const x = c.tests[k]; return `<tr><th scope="row">${testName(k)}<div class="fix">${esc(fixText(k))}</div></th><td>${badge(x.status)}</td></tr>`; };
   const issues = TESTS.filter(([k]) => ['fail', 'warn'].includes(c.tests[k]?.status));
   const miss = missingTests(c).length;
   const copyBtn = `<button class="btn icon" id="rCopy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="12" rx="1.5"/><path d="M15.5 8.5V5A1.5 1.5 0 0 0 14 3.5H6A1.5 1.5 0 0 0 4.5 5v9A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>${t('act.copyReport')}</button>`;
@@ -129,6 +134,8 @@ export function showReport(c) {
     <header class="verdict ${v.cls}">
       <p class="verdict-word">${badge(v.cls, t('verdict.' + v.cls))}</p>
       <p class="lead">${esc(v.why)}</p>
+      <p class="todo">${esc(t('verdict.do.' + v.cls))}</p>
+      <p class="genuine"><span>${t('report.evidence')}</span>${badge(ev.cls, t('auth.' + ev.lvl))}</p>
       <p class="meta"><input id="lbl" class="input inline" value="${esc(c.label)}" aria-label="${esc(t('report.name'))}"> · ${esc(t(id.modelKey || 'ds4.model.unknown'))}${id.mac ? ' · …' + esc(id.mac.slice(-5)) : ''} · ${esc(fmtDate(c.date))}</p>
     </header>
     <div class="actions noprint">
@@ -139,11 +146,12 @@ export function showReport(c) {
       <button class="btn" onclick="print()">${t('act.print')}</button>
       <button class="btn danger" id="rDelete">${t('act.delete')}</button>`}
     </div>
-    ${issues.length ? `<section><h2>${t('report.issues')}</h2><table class="tbl">${issues.map(row).join('')}</table></section>` : ''}
+    ${issues.length ? `<section><h2>${t('report.issues')}</h2><table class="tbl">${issues.map(issue).join('')}</table></section>` : ''}
     <section><h2>${t('report.components')}</h2><table class="tbl">
       <tr><th colspan="3" class="group">${t('report.critical')}</th></tr>${TESTS.filter(x => x[1] === 'crit').map(row).join('')}
       <tr><th colspan="3" class="group">${t('report.secondary')}</th></tr>${TESTS.filter(x => x[1] !== 'crit').map(row).join('')}</table></section>
     <section><h2>${t('report.evidence')} ${badge(ev.cls, t('auth.' + ev.lvl))}</h2>
+      <p>${esc(t('auth.do.' + ev.lvl))}</p>
       <table class="tbl">${Object.entries(c.evidence || {}).map(([k, e]) => `<tr><th scope="row">${t('ev.name.' + k)}<div class="small">${esc(t(e.textKey, e.vars || {}))}</div></th><td>${badge(e.status)}</td></tr>`).join('')}</table>
       <p class="small">${t('report.evidenceNote')}</p></section>
     <section><h2>${t('report.identity')}</h2><dl class="kv">
@@ -177,7 +185,7 @@ export function showCompare() {
   const ORDER = { pass: 0, warn: 1, na: 2, fail: 3 };
   const done = ctx.session.filter(c => c.cls).sort((a, b) => ORDER[a.cls] - ORDER[b.cls]);
   ctx.hooks.view('compare');
-  if (!done.length) { $('#panel').innerHTML = `<p>${t('compare.empty')}</p><div class="actions"><button class="btn primary" id="cNew">${t('act.start')}</button></div>`; $('#cNew').onclick = () => ctx.hooks.start(); return; }
+  if (!done.length) { $('#panel').innerHTML = `<h2>${t('compare.title')}</h2><p>${t('compare.empty')}</p><div class="actions"><button class="btn primary" id="cNew">${t('act.start')}</button></div>`; $('#cNew').onclick = () => ctx.hooks.start(); return; }
   const keys = ['buttons', 'triggers', 'l_drift', 'r_drift', 'l_return', 'r_return', 'l_circ', 'r_circ', 'touchpad', 'gyro', 'rumble_l', 'rumble_r', 'lightbar', 'usb', 'bt', 'battery'];
   $('#panel').innerHTML = `<h2>${t('compare.title')}</h2><div class="scroll"><table class="tbl cmp">
     <tr><th></th>${done.map(c => `<th scope="col">${esc(c.label)}<button class="link noprint" data-del="${esc(c.date)}">${t('act.delete')}</button></th>`).join('')}</tr>
@@ -241,8 +249,8 @@ const bindDelete = (root, then) => { for (const b of $$('[data-del]', root)) b.o
 export function reportText(c) {
   const v = verdict(c), ev = evidenceLevel(c), id = c.identity;
   const untested = TESTS.filter(([k]) => (c.tests[k]?.status || 'na') === 'na').map(([k]) => testName(k));
-  const line = ([k]) => { const x = c.tests[k]; return x && x.status !== 'na' && `- ${testName(k)}: ${[t('st.' + x.status), txt(x.value), ['warn', 'fail'].includes(x.status) && txt(x.detail)].filter(Boolean).join(' · ')}`; };
-  return [`${c.label}: ${t('verdict.' + v.cls)}`, v.why, '',
+  const line = ([k]) => { const x = c.tests[k]; return x && x.status !== 'na' && `- ${testName(k)}: ${[t('st.' + x.status), txt(x.value), ['warn', 'fail'].includes(x.status) && `${txt(x.detail)} ${fixText(k)}`].filter(Boolean).join(' · ')}`; };
+  return [`${c.label}: ${t('verdict.' + v.cls)}`, v.why, t('verdict.do.' + v.cls), '',
     [t(id.modelKey || 'ds4.model.unknown'), id.board, id.fw && `${t('field.fw')} ${id.fw}`, fmtDate(c.date)].filter(Boolean).join(' · '), '',
     t('report.components'), ...TESTS.map(line).filter(Boolean), untested.length ? `- ${t('st.na')}: ${untested.join(', ')}` : null, '',
     `${t('report.evidence')}: ${t('auth.' + ev.lvl)}`, ...Object.entries(c.evidence || {}).map(([k, e]) => `- ${t('ev.name.' + k)}: ${t('st.' + e.status)}`), t('report.evidenceNote').split('. ')[0] + '.', '',

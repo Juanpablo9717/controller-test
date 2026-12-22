@@ -49,6 +49,7 @@ export const STEPS = [
   { id: 'usb', camera: 'idle', needsPad: false,
     enter() {
       ctx.pad?.setTurntable(true);
+      ui.status(t('step.usb.help'));
       ui.actions([[t('act.connect'), async () => {
         const tok = stepToken();
         if (!(await connect()) || !alive(tok)) return;
@@ -194,7 +195,8 @@ export const STEPS = [
       this.finish = () => {
         for (const side of ['l', 'r']) {
           const a = sec[side], minR = Math.min(...a), med = median(a);
-          if (!a.some(Boolean)) { for (const k of ['_range', '_circ']) T(side + k, 'na', L('val.notTested'), L('det.noInput')); continue; }
+          // Part of the edge was never visited: nothing to grade yet.
+          if (!minR) { for (const k of ['_range', '_circ']) T(side + k, 'na', L('val.notTested'), L(a.some(Boolean) ? 'det.partial' : 'det.noInput')); continue; }
           const circ = mean(a.map(r => Math.abs(r - med))) / 127 * 100;
           T(side + '_range', gradeHigh(minR, LIMITS.stickRange), `${num(minR)} / 127`, L('det.range', { ideal: LIMITS.stickRange.pass }));
           T(side + '_circ', minR < 60 ? 'fail' : gradeLow(circ, LIMITS.stickCirc), `${num(circ, 1)} %`, L('det.circ', { ideal: LIMITS.stickCirc.pass }));
@@ -290,7 +292,9 @@ export const STEPS = [
       const names = [t('step.motion.pitch'), t('step.motion.yaw'), t('step.motion.roll')];
       this.finish = () => {
         if (Math.max(...peak) < LIMITS.gyroMotion.warn) return T('gyro', 'na', L('val.notTested'), L('det.noInput'));
-        const lo = Math.min(...peak), motion = gradeHigh(lo, LIMITS.gyroMotion);
+        const lo = Math.min(...peak);
+        if (lo < LIMITS.gyroMotion.warn && ctx.cur.raw.gyroRest?.status !== 'fail') return T('gyro', 'na', L('val.notTested'), L('det.partial')); // a movement was skipped
+        const motion = gradeHigh(lo, LIMITS.gyroMotion);
         const rest = ctx.cur.raw.gyroRest?.status || 'na';
         T('gyro', rest === 'na' ? motion : worst(motion, rest), `${peak.map(v => num(v)).join(' / ')} °/s`,
           L('det.gyro', { ideal: LIMITS.gyroMotion.pass, rest: ctx.cur.raw.gyroRest ? t(ctx.cur.raw.gyroRest.k, ctx.cur.raw.gyroRest.v) : '', cal: ctx.cal?.valid ? '' : t('det.noCal') }));
@@ -396,7 +400,7 @@ function evalRest(b) {
     const off = Math.max(Math.abs(mx - C), Math.abs(my - C));
     const noise = Math.max(pp(b[kx]), pp(b[ky]));
     const dz = Math.ceil((off + noise) / 127 * 100);
-    T(side + '_drift', gradeLow(off, LIMITS.stickDrift), num(off, 1), L('det.drift', { x: num(mx, 1), y: num(my, 1), ideal: LIMITS.stickDrift.pass, dz }));
+    T(side + '_drift', gradeLow(off, LIMITS.stickDrift), `${num(off, 1)} / 128`, L('det.drift', { x: num(mx, 1), y: num(my, 1), ideal: LIMITS.stickDrift.pass, dz }));
     T(side + '_noise', gradeLow(noise, LIMITS.stickNoise), num(noise), L('det.noise', { ideal: LIMITS.stickNoise.pass }));
     ctx.cur.raw[side + 'Drift'] = off;
   }

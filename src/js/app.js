@@ -3,7 +3,7 @@ import { $, $$, esc, environment, lsGet, lsSet, sleep } from './util.js';
 import { t, num } from './i18n.js';
 import { ctx, txt, go, save, stopRun, loadRegistry, missingTests, doneButtons, resetLink, toast, ui, jump, advance, continueAll, lastStep, clearToast, sure } from './core.js';
 import { STEPS } from './steps.js';
-import { finishController, showReport, showCompare, showMine, badge, shape } from './report.js';
+import { finishController, showReport, showCompare, showMine, badge, shape, fixText } from './report.js';
 import { createPad2D } from './pad2d.js';
 import { showMulti, stopMulti } from './multi.js';
 import { beaconVisit, fetchStats, statsConfigured, optedOut, setOptOut } from './metrics.js';
@@ -28,10 +28,10 @@ function view(name) {
   if (name === 'home') { ctx.pad?.setCamera('idle'); ctx.pad?.setCallouts(exampleCallouts()); }
   window.scrollTo({ top: 0 });
 }
-const exampleCallouts = () => [
+const exampleCallouts = () => [ // in the order that keeps the lines from crossing
+  { anchor: 'touchpad', text: t('home.example.touch') },
   { anchor: 'stickL', text: t('home.example.drift') },
   { anchor: 'l2', text: t('home.example.trigger') },
-  { anchor: 'touchpad', text: t('home.example.touch') },
 ];
 
 // ---- Test list: where the run is, what each test gave, and the way to any of them ----
@@ -76,7 +76,7 @@ function renderResult(step) {
   const line = t(st === 'na' ? 'run.result.na' : `step.${step.id}.result.${st}`);
   renderRail(ctx.stepIdx);
   ui.hero(badge(st)); ui.instr(line); ui.say(`${t('st.' + st)}. ${line}`);
-  ui.status(`<dl class="result">${got.map(k => { const x = ctx.cur.tests[k]; return `<dt>${got.length > 1 ? shape(x.status) : ''}${t('test.' + k)}</dt><dd class="num">${esc(txt(x.value))}</dd>${x.detail && st !== 'pass' && x.status !== 'pass' ? `<dd class="small">${esc(txt(x.detail))}</dd>` : ''}`; }).join('')}</dl>`);
+  ui.status(`<dl class="result">${got.map(k => { const x = ctx.cur.tests[k]; return `<dt>${got.length > 1 ? shape(x.status) : ''}${t('test.' + k)}</dt><dd class="num">${esc(txt(x.value))}</dd>${x.status === 'pass' ? '' : `<dd class="small">${esc(x.status === 'na' ? txt(x.detail) : fixText(k))}</dd>`}`; }).join('')}</dl>`);
   $('#cv').hidden = true;
   const last = ctx.stepIdx === lastStep() || (ctx.queue && !ctx.queue.length), again = ctx.stepIdx, manual = ctx.manual, queue = ctx.queue;
   ui.actions([[t(last ? 'act.report' : 'act.nextStep'), advance, true], [t('act.again'), () => { go(again); ctx.manual = manual; ctx.queue = queue; renderRail(again); }]]);
@@ -266,6 +266,7 @@ $('#railReal').onclick = start;
 $('#railReport').onclick = finishController;
 $('#railAll').onclick = continueAll;
 $('#navMulti').onclick = leaveFor(showMulti);
+for (const b of $$('[data-go]')) b.onclick = () => $('#' + b.dataset.go).click();
 $('#homeLink').onclick = e => { if (document.body.dataset.view !== 'home') { e.preventDefault(); home(); } };
 theme();
 langHint();

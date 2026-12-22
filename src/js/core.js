@@ -169,7 +169,7 @@ export function continueAll() {
 }
 
 function gate(i) {
-  ui.instr(t('run.needsPad'));
+  ui.instr(t('run.needsPad')); ui.status(t('step.usb.help'));
   ui.actions([[t('act.connect'), async () => {
     const tok = token;
     if (!(await connect()) || !alive(tok)) return;

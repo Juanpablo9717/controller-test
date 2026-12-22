@@ -370,11 +370,11 @@ export function createPad3D(container) {
     return { x: (p.x + 1) / 2 * container.clientWidth, y: (1 - p.y) / 2 * container.clientHeight };
   }
   function drawCallouts() {
-    const w = container.clientWidth;
-    overlay.innerHTML = callouts.map((c, i) => {
+    const w = container.clientWidth, row = [0, 0]; // each side fills from the top
+    overlay.innerHTML = callouts.map(c => {
       const a = project(anchor(c.anchor));
       const right = a.x > w / 2;
-      const lx = right ? w - 8 : 8, ly = 28 + i * 34;
+      const lx = right ? w - 8 : 8, ly = 28 + row[+right]++ * 34;
       const elbow = right ? lx - 120 : lx + 120;
       return `<polyline points="${a.x.toFixed(1)},${a.y.toFixed(1)} ${elbow},${ly} ${lx},${ly}" />
         <circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="3" />

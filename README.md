@@ -8,7 +8,7 @@ Open-source controller tester that runs in the browser. It does a full **DualSho
 
 - **Full test**: a guided run of about 4 minutes that ends in a report you can copy, print or compare.
 - **One test**: open any test from the list, repeat it, or go back to what is missing.
-- **Live**: watch several controllers side by side, each with its own lightbar color.
+- **Side by side**: watch several controllers side by side, each with its own lightbar color.
 - **My controllers**: results are kept per controller. Open or delete one test, a controller, or everything.
 - **Demo**: see every test run on a simulated controller, no hardware needed. Nothing is saved.
 
@@ -55,6 +55,8 @@ src/js/pad2d.js       SVG fallback when WebGL or the model is unavailable
 scripts/build.mjs     builds every language x page, sitemap, manifest and the offline service worker
 worker/               optional anonymous counter (Cloudflare Worker + D1)
 ```
+
+Search landing pages (`drift`, `fake`, `ps4`) are entries of `PAGES` in `scripts/build.mjs`; their text is `page.<name>.*` in `src/i18n`. The limits they quote come from `LIMITS`, so change both together.
 
 To add a controller, add a module in `src/js/devices/` (filters, buttons, parse, identity, output), its `<device>.*` strings, and a landing page in `PAGES`. Thresholds live in `LIMITS` in `src/js/core.js`.
 

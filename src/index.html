@@ -81,17 +81,14 @@
 
 
 <div id="seo" class="seo wrap">
-  <section>
-    <h2>{{seo.checks.h}}</h2>
-    {{{SEO_CHECKS}}}
-  </section>
-  <section class="two">
-    <div><h2>{{seo.how.h}}</h2><p>{{seo.how.p}}</p></div>
-    <div><h2>{{seo.safe.h}}</h2><p>{{seo.safe.p}}</p></div>
-  </section>
+  {{{SEO_BODY}}}
   <section>
     <h2>{{seo.faq.h}}</h2>
     {{{SEO_FAQ}}}
+  </section>
+  <section>
+    <h2>{{seo.guides.h}}</h2>
+    <div class="guides">{{{SEO_LINKS}}}</div>
   </section>
 </div>
 
@@ -99,6 +96,7 @@
   <p id="statsBlock"><span id="statsLine"></span> <label class="check"><input type="checkbox" id="optOut"> {{footer.optOut}}</label></p>
   <p class="small">{{footer.privacy}}</p>
   <p class="small">{{{MODEL_CREDIT}}}</p>
+  <p class="foot-nav"><button class="link" data-go="navCompare">{{nav.compare}}</button><button class="link" data-go="navMulti">{{nav.multi}}</button></p>
   <p class="small">{{footer.made}} <a href="{{REPO}}">GitHub</a> · <a href="{{REPO}}/blob/main/CONTRIBUTING.md">{{footer.contribute}}</a> · <a href="{{REPO}}/issues/new/choose">{{footer.issues}}</a> · {{{LANGSWITCH}}}</p>
 </footer>
 
