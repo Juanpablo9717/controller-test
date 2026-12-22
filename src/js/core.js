@@ -41,24 +41,33 @@ export const L = (k, v) => ({ k, v });
 export const ctx = {
   device: ds4, hid: new Hid(),
   transport: null, cal: null, S: null, link: null, led: [0, 0, 0],
-  cur: null, session: lsGet('ct-session', []).filter(c => c.cls), registry: {}, storage: 'browser',
+  cur: null, session: lsGet('ct-session', []).filter(c => c.cls), registry: {}, history: [], storage: 'browser',
   pad: null, onReport: null, step: null, stepIdx: -1, queue: null, steps: [],
-  hooks: { finish: () => {}, render: () => {} },
+  manual: false,  // steps picked by hand: results wait for the user instead of advancing
+  target: null,   // step to open once a controller is connected and identified
+  result: false,  // the current step is over and its result is on screen
+  hooks: { finish: () => {}, render: () => {}, result: () => {} },
 };
 
 export const save = () => { if (!lsSet('ct-session', ctx.session)) warnStorage(); };
 let storageWarned = false;
 function warnStorage() { if (!storageWarned) { storageWarned = true; banner(t('err.storage')); } }
 
-export function T(key, status, value, detail = '') { ctx.cur.tests[key] = { status, value, detail }; save(); }
+const fresh = new Set(); // tests measured since the current step started
+export function T(key, status, value, detail = '') { ctx.cur.tests[key] = { status, value, detail }; fresh.add(key); save(); }
 export function E(key, ev) { ctx.cur.evidence[key] = ev; save(); }
-export const missingTests = c => TESTS.filter(([k]) => k !== 'battery_health' && c.tests[k]?.status === 'na').map(([k]) => k);
+// Tests without a result: reported as "not tested", or (all) also those never reached.
+export const missingTests = (c, all) => TESTS.filter(([k]) => k !== 'battery_health' && (c.tests[k] ? c.tests[k].status === 'na' : all)).map(([k]) => k);
 
 // ---- UI primitives for steps ----
+// Live values repaint every frame: skip the DOM write when nothing changed.
+const put = (sel, h) => { const el = $(sel); if (el && el._html !== h) { el._html = h; el.innerHTML = h; } };
 export const ui = {
-  status: h => { const el = $('#readout'); if (el) el.innerHTML = h; },
-  instr: h => { const el = $('#instr'); if (el) el.innerHTML = h; },
-  hero: h => { const el = $('#hero'); if (el) el.innerHTML = h; },
+  status: h => put('#readout', h),
+  instr: h => put('#instr', h),
+  hero: h => put('#hero', h),
+  // Screen readers get events only (a result, a question, a restart), never the live values.
+  say: text => { const el = $('#say'); if (el && el.textContent !== text) el.textContent = text; },
   actions(list) {
     const a = $('#actions'); if (!a) return;
     a.innerHTML = '';
@@ -83,6 +92,16 @@ export function banner(msg, actions = []) {
 }
 export const hideBanner = () => { const b = $('#banner'); if (b) b.hidden = true; };
 
+// Confirmation in a native modal dialog. Resolves true only for the named action.
+export function sure(msg, label, danger = true) {
+  const d = document.createElement('dialog');
+  d.className = 'sure';
+  d.innerHTML = `<form method="dialog"><p>${esc(msg)}</p><div class="actions"><button class="btn" value="no" autofocus>${esc(t('act.cancel'))}</button><button class="btn ${danger ? 'danger' : 'primary'}" value="yes">${esc(label)}</button></div></form>`;
+  document.body.append(d);
+  d.showModal();
+  return new Promise(res => d.addEventListener('close', () => { d.remove(); res(d.returnValue === 'yes'); }));
+}
+
 // ---- Step runner. Each step gets a token; async work and timers check it so a skip never leaks. ----
 let token = 0;
 export const stepToken = () => token;
@@ -90,28 +109,73 @@ export const alive = tok => tok === token;
 export const later = (fn, ms) => { const tok = token; return setTimeout(() => alive(tok) && fn(), ms); };
 
 export function go(i) {
-  ctx.step?.leave?.();
-  token++;
-  ctx.onReport = null; answer = null;
+  if (!ctx.result) ctx.step?.leave?.();
+  token++; fresh.clear();
+  ctx.onReport = null; answer = null; ctx.result = false;
+  // Results need an owner: read who the connected controller is before measuring it.
+  if (ctx.steps[i].keys && ctx.steps[i].needsPad !== false && ctx.hid.dev && !ctx.cur.identity.pid) { ctx.target = i; i = ctx.steps.findIndex(s => s.id === 'identity'); }
   ctx.stepIdx = i; const s = ctx.step = ctx.steps[i];
-  s.finish = null; s.draw = null; s.onDisconnect = null;
+  s.finish = null; s.draw = null; s.paint = null; s.onDisconnect = null;
   ctx.pad?.setCallouts([]); ctx.pad?.setShake(0); ctx.pad?.setImu(false); ctx.pad?.setTurntable(false);
   ctx.pad?.setCamera(s.camera || 'idle');
   ctx.hooks.render(s, i);
   ui.status(''); ui.hero(''); ui.actions([]);
   doneButtons.clear();
-  s.enter();
+  // Any step can be opened first; the ones that measure need a controller.
+  if (s.needsPad !== false && !ctx.hid.dev) gate(i); else s.enter();
   const cv = $('#cv'); if (cv && ctx.step === s) cv.hidden = !s.draw; // draw is assigned inside enter()
 }
+// Opens a step by hand: from here on nothing advances on its own.
+export function jump(i) { ctx.manual = true; ctx.queue = null; ctx.target = null; go(i); }
+
+// Back to the guided run: only what has no result yet.
+export function continueAll() {
+  const missing = new Set(missingTests(ctx.cur, true));
+  ctx.manual = false; ctx.target = null;
+  ctx.queue = ctx.steps.map((_, i) => i).filter(i => (ctx.steps[i].keys || []).some(k => missing.has(k)));
+  advance();
+}
+
+function gate(i) {
+  ui.instr(t('run.needsPad'));
+  ui.actions([[t('act.connect'), async () => {
+    const tok = token;
+    if (!(await connect()) || !alive(tok)) return;
+    if (!samePad()) return;
+    resetLink();
+    ctx.cur.identity.transport ||= ctx.transport;
+    if (ctx.cur.identity.pid || ctx.steps[i].id === 'identity') return go(i);
+    ctx.target = i; go(ctx.steps.findIndex(s => s.id === 'identity'));
+  }, true], [t('act.skip'), skip]]);
+}
+// The controller in hand must be the one this result belongs to (the USB product ID is all every connection exposes).
+export function samePad() {
+  const pid = ctx.cur.identity.pid;
+  if (!pid || ctx.hid.dev.productId.toString(16).toUpperCase().padStart(4, '0') === pid) return true;
+  banner(t('err.otherController', { name: esc(ctx.cur.label) }));
+  return false;
+}
+
+// A step is over: show what it measured, then move on (guided) or wait (picked by hand).
 export function next() {
+  const s = ctx.step;
+  if (ctx.result || !s?.keys?.some(k => fresh.has(k) && (ctx.manual || ctx.cur.tests[k].status !== 'na'))) return advance();
+  s.leave?.(); token++; ctx.onReport = null; answer = null; ctx.result = true;
+  ctx.hooks.result(s, ctx.manual);
+  ask(yes => yes && advance());
+  // Guided: a pass moves on by itself; anything to look at waits.
+  if (!ctx.manual && s.keys.every(k => !['warn', 'fail'].includes(ctx.cur.tests[k]?.status))) later(advance, 2000);
+}
+export function advance() {
+  if (ctx.target != null && ctx.step?.id === 'identity') { const i = ctx.target; ctx.target = null; return go(i); }
   if (ctx.queue) return ctx.queue.length ? go(ctx.queue.shift()) : ctx.hooks.finish();
   if (ctx.stepIdx < ctx.steps.length - 1) go(ctx.stepIdx + 1); else ctx.hooks.finish();
 }
 export function skip() {
   for (const k of ctx.step?.keys || []) if (!ctx.cur.tests[k]) T(k, 'na', L('val.notTested'), L('det.skipped'));
-  next();
+  advance();
 }
-export function stopRun() { ctx.step?.leave?.(); token++; ctx.step = null; ctx.onReport = null; answer = null; }
+export function stopRun() { if (!ctx.result) ctx.step?.leave?.(); token++; ctx.step = null; ctx.onReport = null; answer = null; ctx.result = false; ctx.target = null; }
 
 // ---- Input ----
 export const doneButtons = new Set();
@@ -177,8 +241,11 @@ export function ask(fn) {
   release();
 }
 document.addEventListener('keydown', e => {
-  if (!ctx.step || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-  if (e.key === 's' || e.key === 'S') skip();
+  if (!ctx.step || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+  // Enter on a focused button is that button's own click.
+  if (e.key === 'Enter' && e.target.closest?.('button, a, summary')) return;
+  if (e.key === 'ArrowLeft' && ctx.stepIdx > 0) jump(ctx.stepIdx - 1);
+  else if (e.key === 'ArrowRight' && ctx.stepIdx < ctx.steps.length - 1) jump(ctx.stepIdx + 1);
   else if (e.key === 'Enter' && answer) { const a = answer; answer = null; a.fn(true); }
   else if (e.key === 'Escape' && answer) { const a = answer; answer = null; a.fn(false); }
 });
@@ -230,12 +297,34 @@ export async function loadRegistry() {
   const r = local ? await api('/api/registry') : null;
   ctx.storage = r ? 'server' : 'browser';
   ctx.registry = r || lsGet('ct-registry', {});
+  ctx.history = (r ? await api('/api/history') : lsGet('ct-history', [])) || [];
 }
 export const saveRegistry = () => ctx.storage === 'server' ? api('/api/registry', ctx.registry) : (lsSet('ct-registry', ctx.registry) || warnStorage());
 export function saveLog(rec) {
+  ctx.history.push(rec);
   if (ctx.storage === 'server') return api('/api/log', rec);
   // ponytail: capped at 300 entries to stay under the localStorage quota
-  if (!lsSet('ct-history', [...lsGet('ct-history', []), rec].slice(-300))) warnStorage();
+  if (!lsSet('ct-history', ctx.history = ctx.history.slice(-300))) warnStorage();
+}
+// Deletes saved tests: { date } one test, { mac } one controller with all its tests, { all: true } everything.
+// Resolves false if the local server could not delete them.
+export async function forget(what) {
+  const hit = r => what.all || (what.date ? r.date === what.date : r.mac === what.mac);
+  if (ctx.storage === 'server' && !(await api('/api/forget', what))) return false;
+  const gone = ctx.history.filter(hit);
+  ctx.history = ctx.history.filter(r => !hit(r));
+  if (ctx.storage !== 'server') lsSet('ct-history', ctx.history);
+  ctx.session = ctx.session.filter(c => !hit({ date: c.date, mac: c.identity.mac })); save();
+  if (what.all) ctx.registry = {};
+  else if (what.mac) delete ctx.registry[what.mac];
+  else for (const { mac } of gone) {
+    const e = mac && ctx.registry[mac]; if (!e) continue;
+    const left = ctx.history.filter(r => r.mac === mac), last = left.findLast(r => r.cls !== 'na') || left.at(-1);
+    e.count = left.length; e.hist = left.map(r => r.cls).filter(x => x !== 'na').slice(-12);
+    if (last) e.last = { date: last.date, cls: last.cls, auth: last.auth }; else delete e.last;
+  }
+  await saveRegistry();
+  return true;
 }
 export const saveSummary = md => ctx.storage === 'server' && api('/api/summary', { markdown: md });
-export const history = () => lsGet('ct-history', []);
+export const history = () => ctx.history;

@@ -52,28 +52,32 @@
   <section id="landing" class="landing">
     <h1>{{p.h1}}</h1>
     <p class="lead">{{p.lead}}</p>
-    <div class="actions"><button class="btn primary big" id="start">{{cta.connect}}</button><button class="btn big" id="startMulti">{{cta.multi}}</button></div>
+    <div class="actions"><button class="btn primary big" id="start">{{cta.connect}}</button><button class="btn big" id="pick">{{cta.pick}}</button></div>
     <div id="compat" class="compat" hidden></div>
     <p class="small">{{cta.note}}</p>
     <p class="small">{{cta.supported}}</p>
   </section>
 
-  <section id="run" class="run" hidden aria-live="polite">
-    <ol id="stepbar" class="stepbar"></ol>
-    <p class="step-meta" id="stepMeta"></p>
-    <h2 id="stepTitle" class="step-title"></h2>
+  <nav id="rail" class="rail" hidden aria-label="{{run.steps}}">
+    <ol></ol>
+    <button class="btn" id="railAll">{{act.continueAll}}</button>
+    <button class="btn" id="railReport">{{act.report}}</button>
+  </nav>
+
+  <section id="run" class="run" hidden aria-labelledby="stepTitle">
+    <h2 id="stepTitle" class="step-title" tabindex="-1"></h2>
     <div id="instr" class="instr"></div>
     <p id="hero" class="hero num"></p>
     <div id="readout" class="readout num"></div>
-    <canvas id="cv" width="1040" height="520" hidden></canvas>
+    <canvas id="cv" hidden aria-hidden="true"></canvas>
     <div class="actions" id="actions"></div>
     <p class="small hint" id="hint">{{run.hint}}</p>
+    <p id="say" class="sr" role="status"></p>
   </section>
 
   <section id="panel" class="panel" hidden tabindex="-1"></section>
 </main>
 
-<div id="mine" class="wrap"></div>
 
 <div id="seo" class="seo wrap">
   <section>
@@ -90,7 +94,7 @@
   </section>
 </div>
 
-<footer class="foot wrap">
+<footer id="foot" class="foot wrap">
   <p id="statsBlock"><span id="statsLine"></span> <label class="check"><input type="checkbox" id="optOut"> {{footer.optOut}}</label></p>
   <p class="small">{{footer.privacy}}</p>
   <p class="small">{{{MODEL_CREDIT}}}</p>

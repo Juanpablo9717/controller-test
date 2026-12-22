@@ -17,16 +17,21 @@ const TILT = 14.26 * Math.PI / 180;
 const FILL_OFFSET = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }; // feature lines win the depth test
 const MODEL_URL = new URL('../models/ds4.glb', import.meta.url);
 
+// Camera positions (they look at the origin). Screen up is the lightbar side in every preset (see upOf), so L stays on the left and
+// moving between them never flips; seen from the front edge (y > 0) the shoulders unfold above the face, as in a top-view drawing. Keep z > 0.
 const CAMERAS = {
-  idle: [0, -430, 560], top: [0, -1, 700], front: [0, 640, 150], rear: [60, 470, 520], three: [250, -420, 500],
+  idle: [0, -430, 560], top: [0, -1, 700], three: [250, -420, 500],
+  buttons: [0, 350, 550], front: [0, 480, 430], rear: [120, 540, 340],
 };
+// +Y leaned to follow the camera around Z: same image as a fixed +Y for x = 0, and no roll for the off-axis presets.
+const upOf = p => new THREE.Vector3(p.x, p.y, 0).multiplyScalar(p.y < 0 ? -1 : 1).normalize();
 
 // Component bounding-box centres in model widths [x right, y toward the lightbar, z up], measured off ds4.glb after
 // centring/levelling (R2 sits right under Triangle in top view, so z matters). Stick cap and shaft are separate components, both l3/r3.
-// Anything unmatched (shell incl. L1/R1 and the lightbar) is body.
+// L1/L2 (and R1/R2) are one component in the file; splitShoulders() separates them first. Anything unmatched (the shell) is body.
 const LAYOUT = [
   ['l3', -0.162, -0.011, 0.172], ['l3', -0.162, -0.01, 0.071], ['r3', 0.162, -0.011, 0.172], ['r3', 0.162, -0.01, 0.071],
-  ['l2', -0.307, 0.261, 0.017], ['r2', 0.307, 0.261, 0.017], ['touchpad', 0, 0.19, 0.12], ['ps', 0, -0.012, 0.093],
+  ['l1', -0.307, 0.261, 0.082], ['r1', 0.307, 0.261, 0.082], ['l2', -0.307, 0.261, -0.03], ['r2', 0.307, 0.261, -0.03], ['touchpad', 0, 0.19, 0.12], ['ps', 0, -0.012, 0.093],
   ['share', -0.208, 0.231, 0.133], ['options', 0.208, 0.231, 0.133],
   ['triangle', 0.317, 0.206, 0.141], ['cross', 0.317, 0.056, 0.141], ['square', 0.243, 0.131, 0.141], ['circle', 0.391, 0.131, 0.141],
   ['up', -0.317, 0.18, 0.129], ['down', -0.317, 0.082, 0.129], ['left', -0.366, 0.132, 0.129], ['right', -0.268, 0.132, 0.129],
@@ -100,6 +105,54 @@ function components(geo) {
     }
   }
   return { weld, comps };
+}
+
+// Each shoulder is one closed solid holding both the bumper (L1/R1) and the trigger (L2/R2), with a modelled step between them.
+// Cut it along that step (SEAM: height at |x| = 185, slope in |x|) into two closed solids a hair apart, so they classify, light and
+// move separately. Triangles crossing the cut are clipped and each half is capped. Returns a new geometry.
+const SEAM = { z: 23, slope: 0.079, gap: 0.8 };
+const HINGE_Y = 180, PULL = 0.24; // trigger hinge (just in front of the shell wall, y ~178) and full travel, rad
+const PRESSED = 0.7;             // least signal strength of a digitally pressed trigger
+const seamZ = x => SEAM.z + SEAM.slope * (Math.abs(x) - 185);
+function splitShoulders(geo, comps) {
+  const src = geo.index.array, pos = [...geo.attributes.position.array], nrm = [...geo.attributes.normal.array], out = [];
+  const vert = (p, n) => { pos.push(...p); nrm.push(...n); return pos.length / 3 - 1; };
+  const at = (a, i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]];
+  for (const tris of comps) {
+    const { min, max, center: c } = bounds(geo, tris);
+    if (!(Math.abs(c.x) > 0.25 * WIDTH && c.y > 0.24 * WIDTH && max.z - min.z > 0.2 * WIDTH)) { // not a shoulder: copy
+      for (const t of tris) out.push(src[t * 3], src[t * 3 + 1], src[t * 3 + 2]);
+      continue;
+    }
+    for (const side of [1, -1]) { // 1: bumper, above the seam; -1: trigger, below
+      const dist = i => side * (pos[i * 3 + 2] - seamZ(pos[i * 3])) - SEAM.gap;
+      const cross = (a, b) => { // always from the same end, so both triangles on an edge get the identical point
+        if ((pos[a * 3] - pos[b * 3] || pos[a * 3 + 1] - pos[b * 3 + 1] || pos[a * 3 + 2] - pos[b * 3 + 2]) > 0) [a, b] = [b, a];
+        const k = dist(a) / (dist(a) - dist(b)), mix = arr => { const p = at(arr, a), q = at(arr, b); return p.map((v, i) => v + (q[i] - v) * k); };
+        return vert(mix(pos), mix(nrm));
+      };
+      const rim = [];
+      for (const t of tris) {
+        const poly = []; let enter, leave;
+        for (let k = 0; k < 3; k++) {
+          const a = src[t * 3 + k], b = src[t * 3 + (k + 1) % 3], ia = dist(a) >= 0, ib = dist(b) >= 0;
+          if (ia) poly.push(a);
+          if (ia !== ib) { const v = cross(a, b); poly.push(v); if (ia) leave = v; else enter = v; }
+        }
+        for (let k = 2; k < poly.length; k++) out.push(poly[0], poly[k - 1], poly[k]);
+        if (leave !== undefined) rim.push([leave, enter]);
+      }
+      // ponytail: fan cap from the centroid; fine for this near-rectangular section, a concave one would need ear clipping
+      const mid = [0, 1, 2].map(i => rim.reduce((sum, [v]) => sum + pos[v * 3 + i], 0) / rim.length), n = [0, 0, -side];
+      const hub = vert(mid, n);
+      for (const [a, b] of rim) out.push(vert(at(pos, b), n), vert(at(pos, a), n), hub);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nrm), 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1));
+  return g;
 }
 
 // Normals averaged over welded vertices: crack-free inverted-hull extrusion (shading keeps the model's own normals).
@@ -176,6 +229,7 @@ export function createPad3D(container) {
   let ready = false;
 
   function build(geo) {
+    geo = splitShoulders(geo, components(geo).comps);
     const { weld, comps } = components(geo);
     const pos = geo.attributes.position, shade = { position: pos, normal: geo.attributes.normal }, hull = { position: pos, normal: hullNormals(geo, weld) };
     const byId = {}, body = [...comps[0]];
@@ -195,11 +249,11 @@ export function createPad3D(container) {
       for (const n of edges.values()) if (n !== 2) return true;
       return false;
     };
-    const add = (tris, mat, ink, parent = model, offset) => {
+    const add = (tris, mat, ink, parent = model, offset, crease = 40) => {
       const open = isOpen(tris), m = new THREE.Mesh(subset(geo, tris, shade), mat);
       if (open) mat.side = DOUBLE_SIDE;
       // Feature lines (creases, part edges): the service-manual detail the hull alone can't draw inside the silhouette.
-      const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 40), mats.line);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, crease), mats.line);
       if (offset) { m.position.copy(offset); e.position.copy(offset); }
       parent.add(m, e);
       if (open) return;
@@ -216,32 +270,18 @@ export function createPad3D(container) {
         fixed = list.reduce((x, y) => (y.length > x.length ? y : x));
         parent = new THREE.Group(); parent.position.copy(bounds(geo, fixed).center);
         sticks[id[0]] = parent; anchors[id] = [parent, new THREE.Vector3(0, 0, b.max.z - parent.position.z)];
-      } else if (id === 'l2' || id === 'r2') { // hinge along the trigger's top rear edge
-        parent = new THREE.Group(); parent.position.set(b.center.x, b.min.y, b.max.z);
-        triggers[id] = parent; anchors[id] = [parent, new THREE.Vector3(0, b.max.y - b.min.y, 0)]; // top front edge: visible over the shoulder
-      } else anchors[id] = [model, new THREE.Vector3(b.center.x, b.center.y, b.max.z)];
+      } else if (id === 'l2' || id === 'r2') { // hinge just behind the seam, so the pull opens no gap under the bumper
+        parent = new THREE.Group(); parent.position.set(b.center.x, HINGE_Y, seamZ(b.center.x));
+        triggers[id] = parent; anchors[id] = [parent, new THREE.Vector3(0, b.max.y - HINGE_Y, b.center.z - parent.position.z)];
+      } else if (id === 'l1' || id === 'r1') anchors[id] = [model, new THREE.Vector3(b.center.x, b.max.y, b.center.z)];
+      else anchors[id] = [model, new THREE.Vector3(b.center.x, b.center.y, b.max.z)];
       if (parent !== model) model.add(parent);
       for (const tris of list) {
         if (tris === fixed) add(tris, mats.body, mats.ink); // the well around the stick: shell-coloured, never lit
-        else if (parent === model) add(tris, mat, mats.ink);
-        else add(tris, mat, mats.ink, parent, parent.position.clone().negate());
+        else add(tris, mat, mats.ink, parent, parent === model ? undefined : parent.position.clone().negate(), /^[lr][12]$/.test(id) ? 60 : 40);
       }
     }
-    // ponytail: L1/R1 and the lightbar are fused into the shell in this model, so they are overlays: L1/R1 a small pill on
-    // the front-most shell point above each trigger, shown only while lit; the lightbar a strip under the touchpad's
-    // front edge. Splitting them for real needs a re-authored model.
-    const p = pos.array, idx = geo.index.array;
-    for (const [id, trig] of [['l1', 'l2'], ['r1', 'r2']]) {
-      if (!byId[trig]) continue;
-      const tx = triggers[trig].position.x, top = new THREE.Vector3(0, -Infinity, 0);
-      for (const t of comps[0]) for (let k = 0; k < 3; k++) {
-        const v = idx[t * 3 + k] * 3;
-        if (Math.abs(p[v] - tx) < 0.02 * WIDTH && p[v + 2] > triggers[trig].position.z && p[v + 1] > top.y) top.set(p[v], p[v + 1], p[v + 2]);
-      }
-      const mat = mats.part.clone(), marker = new THREE.Mesh(new THREE.CapsuleGeometry(0.012 * WIDTH, 0.07 * WIDTH, 4, 12).rotateZ(Math.PI / 2), mat);
-      marker.position.copy(top); marker.visible = false; model.add(marker);
-      parts[id] = { mat, state: 'idle', marker };
-    }
+    // ponytail: the lightbar is fused into the shell in this model, so it is an overlay strip under the touchpad's front edge.
     const tp = byId.touchpad ? bounds(geo, byId.touchpad.flat()) : bounds(geo, body);
     const lightbar = new THREE.Mesh(new THREE.CapsuleGeometry(0.007 * WIDTH, 0.6 * (tp.max.x - tp.min.x), 4, 12).rotateZ(Math.PI / 2).scale(1, 0.5, 1), lightMat);
     lightbar.position.set(0, tp.max.y, tp.min.z - 0.012 * WIDTH); model.add(lightbar);
@@ -250,11 +290,16 @@ export function createPad3D(container) {
   }
 
   // Callout anchors (world space); a part the model lacks falls back to the body point.
-  const tmpV = new THREE.Vector3();
-  const CALLOUT = { stickL: 'l3', stickR: 'r3', l2: 'l2', r2: 'r2', touchpad: 'touchpad', lightbar: 'lightbar', body: 'body' };
-  const anchor = name => { const [o, v] = anchors[CALLOUT[name]] || anchors.body; return o.localToWorld(tmpV.copy(v)); };
+  const tmpV = new THREE.Vector3(), tmpC = new THREE.Color();
+  const CALLOUT = { stickL: 'l3', stickR: 'r3', l1: 'l1', r1: 'r1', l2: 'l2', r2: 'r2', touchpad: 'touchpad', lightbar: 'lightbar', body: 'body' };
+  const anchor = name => {
+    if (camPos.y < 0) name = { l2: 'l1', r2: 'r1' }[name] || name; // from the player's side the trigger is behind the shoulder
+    const [o, v] = anchors[CALLOUT[name]] || anchors.body;
+    return o.localToWorld(tmpV.copy(v));
+  };
 
   let theme = '', partCap = null;
+  const litCap = matcap('#ffffff', '#b8b8b8'); // neutral, so a lit part reads the same in both themes
   function applyTheme() {
     const ink = css('--ink'), sheet = css('--sheet'), rule = css('--rule');
     const key = ink + sheet; if (key === theme) return; theme = key;
@@ -265,18 +310,21 @@ export function createPad3D(container) {
     for (const m of [mats.inkBody, mats.ink, mats.line]) m.color.set(ink);
     dirty = true;
   }
+  // pull (0..1, L2/R2 only) sets the strength of the signal colour; a digital press never drops under PRESSED.
   function paint(p) {
-    const lit = p.state !== 'idle';
-    // Lit parts drop the theme matcap for three's neutral built-in shading, so the colour reads in dark mode too.
-    p.mat.color.set(p.state === 'on' ? css('--signal') : p.state === 'done' ? css('--pass') : '#ffffff');
-    const cap = lit ? null : partCap;
+    const signal = p.state === 'on' || p.pull > 0.04; // a worn trigger resting at 1-10/255 must not hide its done state
+    p.mat.color.set(signal ? css('--signal') : p.state === 'done' ? css('--pass') : '#ffffff');
+    if (signal && p.pull !== undefined) { // mixed in sRGB: a linear mix of orange and white goes pink
+      const k = Math.max(p.pull, p.state === 'on' ? PRESSED : 0);
+      p.mat.color.convertLinearToSRGB().lerp(tmpC.set(css('--raise')).convertLinearToSRGB(), 1 - k).convertSRGBToLinear();
+    }
+    const cap = signal || p.state === 'done' ? litCap : partCap;
     if (p.mat.matcap !== cap) { p.mat.matcap = cap; p.mat.needsUpdate = true; }
-    if (p.marker) p.marker.visible = lit;
   }
 
   // Camera
   let camFrom = new THREE.Vector3(...CAMERAS.idle), camTo = camFrom.clone(), camT = 1, camStart = 0;
-  const camPos = camFrom.clone();
+  const camPos = camFrom.clone(), camUp = upOf(camFrom); let upFrom = camUp.clone(), upTo = camUp.clone();
   function resize() {
     const w = container.clientWidth || 1, h = container.clientHeight || 1, pr = renderer.getPixelRatio();
     renderer.setSize(w, h, false);
@@ -289,7 +337,7 @@ export function createPad3D(container) {
   const tmpCam = new THREE.OrthographicCamera(), fitV = new THREE.Vector3(), tmpR = new THREE.Quaternion();
   function fit(pos) {
     if (!sample) return SPAN / 2;
-    tmpCam.position.copy(pos); tmpCam.up.set(0, 0, 1); tmpCam.lookAt(0, 0, 0); tmpCam.updateMatrixWorld();
+    tmpCam.position.copy(pos); tmpCam.up.copy(upOf(pos)); tmpCam.lookAt(0, 0, 0); tmpCam.updateMatrixWorld();
     let mx = 0, my = 0;
     for (let a = -0.45; a <= 0.451; a += 0.15) {
       tmpR.setFromEuler(tmpE.set(0, 0, a));
@@ -342,7 +390,7 @@ export function createPad3D(container) {
     if (camT < 1) {
       camT = reduceMotion() ? 1 : Math.min(1, (now - camStart) / 600);
       const k = camT < 0.5 ? 4 * camT ** 3 : 1 - (-2 * camT + 2) ** 3 / 2;
-      camPos.lerpVectors(camFrom, camTo, k); frustum(fitFrom + (fitTo - fitFrom) * k); animating = true;
+      camPos.lerpVectors(camFrom, camTo, k); camUp.lerpVectors(upFrom, upTo, k); frustum(fitFrom + (fitTo - fitFrom) * k); animating = true;
     }
     if (turntable && !reduceMotion() && !imuMode) { spin += dt * 0.14; animating = true; }
     if (imuMode) { tmpQ.identity(); q.slerp(tmpQ, 0.004); animating = true; } // slow return-to-level against gyro drift
@@ -350,7 +398,7 @@ export function createPad3D(container) {
     if (shake > 0) { model.position.set((Math.random() - .5) * shake, (Math.random() - .5) * shake, 0); animating = true; }
     else model.position.set(0, 0, 0);
     if (!dirty && !animating && !callouts.length) return;
-    camera.position.copy(camPos); camera.up.set(0, 0, 1); camera.lookAt(0, 0, 0);
+    camera.position.copy(camPos); camera.up.copy(camUp); camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);
     if (callouts.length) drawCallouts(); else if (overlay.firstChild) overlay.innerHTML = '';
     dirty = false;
@@ -364,14 +412,14 @@ export function createPad3D(container) {
     for (const [id, p] of Object.entries(parts)) {
       const btn = s && s.pressed?.has(id);
       const st = btn ? 'on' : doneSet?.has(id) ? 'done' : 'idle';
-      if (st !== p.state) { p.state = st; paint(p); }
+      const pull = id in triggers ? (s?.[id] || 0) / 255 : undefined;
+      if (st !== p.state || pull !== p.pull) { p.state = st; p.pull = pull; paint(p); }
     }
     if (s) {
       const tilt = v => ((v ?? 128) - 128) / 128 * 0.3; // ponytail: real DS4 throw is ~0.4 rad; more clips the well
       sticks.l?.rotation.set(tilt(s.ly), tilt(s.lx), 0); // stick up (y = 0) leans the cap toward the lightbar
       sticks.r?.rotation.set(tilt(s.ry), tilt(s.rx), 0);
-      if (triggers.l2) triggers.l2.rotation.x = -(s.l2 || 0) / 255 * 0.3;
-      if (triggers.r2) triggers.r2.rotation.x = -(s.r2 || 0) / 255 * 0.3;
+      for (const id in triggers) triggers[id].rotation.x = -(s[id] || 0) / 255 * PULL;
     }
     const col = led && led.some(v => v) ? new THREE.Color(`rgb(${led.join(',')})`) : new THREE.Color(css('--rule'));
     if (!lightMat.color.equals(col)) lightMat.color.copy(col);
@@ -380,7 +428,7 @@ export function createPad3D(container) {
 
   const api = {
     kind: '3d',
-    setCamera(name) { camFrom = camPos.clone(); camTo = new THREE.Vector3(...(CAMERAS[name] || CAMERAS.idle)); fitFrom = camera.right; fitTo = fit(camTo); camT = 0; camStart = performance.now(); },
+    setCamera(name) { camFrom = camPos.clone(); camTo = new THREE.Vector3(...(CAMERAS[name] || CAMERAS.idle)); upFrom = camUp.clone(); upTo = upOf(camTo); fitFrom = camera.right; fitTo = fit(camTo); camT = 0; camStart = performance.now(); },
     setTurntable(on) { turntable = on; if (!on) spin = 0; dirty = true; },
     setImu(on) { imuMode = on; q.identity(); dirty = true; },
     recenter() { q.identity(); dirty = true; },

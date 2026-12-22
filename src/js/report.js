@@ -1,7 +1,7 @@
 // Grading, verdict, report / comparison / "my controllers" rendering and exports.
-import { $, esc, gradeLow, gradeHigh, worst, downloadFile, environment } from './util.js';
+import { $, $$, esc, gradeLow, gradeHigh, worst, downloadFile, environment } from './util.js';
 import { t, num, fmtDate } from './i18n.js';
-import { ctx, LIMITS, TESTS, T, E, L, txt, missingTests, save, saveLog, saveRegistry, saveSummary, history, setOutput, stopRun } from './core.js';
+import { ctx, LIMITS, TESTS, T, E, L, txt, missingTests, save, saveLog, saveRegistry, saveSummary, history, forget, sure, banner, setOutput, stopRun } from './core.js';
 import { beaconTest } from './metrics.js';
 
 // Shapes carry state together with the word, never colour alone.
@@ -12,13 +12,14 @@ const SHAPE = {
   na: '<svg class="shape na" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8"/></svg>',
 };
 SHAPE.ok = SHAPE.pass; SHAPE.sus = SHAPE.warn; SHAPE.bad = SHAPE.fail;
+export const shape = st => SHAPE[st] || SHAPE.na;
 export const badge = (st, label = t('st.' + st)) => `<span class="st ${st}">${SHAPE[st] || SHAPE.na}${esc(label)}</span>`;
 const testName = k => t('test.' + k);
 
 export function evalUsb() {
   const c = ctx.cur;
-  if (c.tests.usb) return;
   const l = ctx.link;
+  if (c.tests.usb && (!l || l.n < 2 || ctx.transport !== 'usb')) return; // nothing newer to grade
   if (c.identity.transport === 'dongle') { T('usb', 'na', L('val.notTested'), L('det.usb.dongle')); T('charging', 'na', L('val.notTested'), ''); return; }
   if (!l || c.identity.transport !== 'usb' || l.n < 2) { T('usb', 'na', L('val.notTested'), L('det.usb.none')); T('charging', 'na', L('val.notTested'), ''); return; }
   const secs = (l.last - l.t0) / 1000, hz = l.n / Math.max(0.001, secs), dropPct = l.drops / Math.max(1, l.n + l.drops) * 100;
@@ -55,7 +56,7 @@ export function verdict(c) {
   const list = a => a.map(x => `${testName(x.k)} (${txt(x.value)})`).join('; ');
   const cf = crit.filter(x => x.status === 'fail'), cw = crit.filter(x => x.status === 'warn'), cn = crit.filter(x => x.status === 'na');
   const sf = sec.filter(x => x.status === 'fail'), ev = evidenceLevel(c);
-  if (cf.length) return { cls: 'fail', why: t('verdict.why.fail', { list: list(cf) }) };
+  if (cf.length) return { cls: 'fail', why: t('verdict.why.fail', { list: list(cf) }) + (cn.length >= 2 ? '. ' + t('verdict.why.incomplete', { n: cn.length }) : '') };
   if (cn.length >= 2) return { cls: 'na', why: t('verdict.why.incomplete', { n: cn.length }) };
   if (cw.length || sf.length || ev.lvl === 'high') return { cls: 'warn', why: [cw.length && t('verdict.why.wear', { list: list(cw) }), sf.length && t('verdict.why.minor', { list: list(sf) }), ev.lvl === 'high' && t('verdict.why.fake')].filter(Boolean).join(' · ') };
   const untested = [...cn, ...sec.filter(x => x.status === 'na')].map(x => testName(x.k));
@@ -65,31 +66,35 @@ export function verdict(c) {
 export function finishController() {
   stopRun();
   const c = ctx.cur;
-  if (ctx.queue && ctx.link && ctx.transport === 'usb') evalUsb();
+  if (ctx.link && ctx.transport === 'usb') evalUsb();
   ctx.queue = null;
   const bat = c.raw.btBattery || c.raw.usbBattery;
   T('battery', !bat ? 'na' : bat.pct != null && bat.pct < 20 ? 'warn' : 'pass', bat ? `${bat.pct ?? '?'} %` : t('common.na'), bat ? L(bat.key) : '');
   T('battery_health', 'na', L('val.notMeasurable'), L('det.batteryHealth'));
   for (const [k] of TESTS) if (!c.tests[k]) T(k, 'na', L('val.notTested'), '');
   c.cls = verdict(c).cls;
+  const previous = c.date; // finishing the same run again replaces its record
   c.date = new Date().toISOString();
-  record(c);
+  record(c, previous);
   save();
   if (ctx.hid.dev) setOutput(0, 0, [0, 0, 0]).catch(() => {});
   showReport(c);
 }
 
-function record(c) {
+async function record(c, previous) {
+  if (previous) await forget({ date: previous });
   const rec = { date: c.date, label: c.label, mac: c.identity.mac || null, identity: c.identity, cls: c.cls, auth: evidenceLevel(c).lvl, tests: c.tests, evidence: c.evidence };
   saveLog(rec);
   if (c.identity.mac) {
     const e = ctx.registry[c.identity.mac] || (ctx.registry[c.identity.mac] = { alias: c.label, firstSeen: rec.date, count: 0 });
     e.count = (e.count || 0) + 1;
-    e.last = { date: rec.date, cls: rec.cls, auth: rec.auth };
-    e.hist = [...(e.hist || []), rec.cls].slice(-12);
+    // A quick check of one part must not replace the result of a full test.
+    if (rec.cls !== 'na' || !e.last || e.last.cls === 'na') e.last = { date: rec.date, cls: rec.cls, auth: rec.auth };
+    if (rec.cls !== 'na') e.hist = [...(e.hist || []), rec.cls].slice(-12);
     saveRegistry();
   }
   saveSummary(summaryMarkdown());
+  if (previous) return;
   // Anonymous aggregate only: model, connection types, result, coarse browser/OS. Never the MAC or alias.
   const env = environment(), usb = c.tests.usb?.status !== 'na', bt = c.tests.bt?.status !== 'na';
   beaconTest({
@@ -113,6 +118,7 @@ export function showReport(c) {
   const row = ([k]) => { const x = c.tests[k] || { status: 'na', value: '' }; return `<tr><th scope="row">${testName(k)}<div class="small">${esc(txt(x.detail))}</div></th><td class="num">${esc(txt(x.value))}</td><td>${badge(x.status)}</td></tr>`; };
   const issues = TESTS.filter(([k]) => ['fail', 'warn'].includes(c.tests[k]?.status));
   const miss = missingTests(c).length;
+  ctx.cur = c;
   ctx.hooks.view('report');
   ctx.pad?.setCamera('three'); ctx.pad?.setTurntable(false); ctx.pad?.update(null, [0, 0, 0], null);
   ctx.pad?.setCallouts(failAnchors(c));
@@ -122,6 +128,14 @@ export function showReport(c) {
       <p class="lead">${esc(v.why)}</p>
       <p class="meta"><input id="lbl" class="input inline" value="${esc(c.label)}" aria-label="${esc(t('report.name'))}"> · ${esc(t(id.modelKey || 'ds4.model.unknown'))}${id.mac ? ' · …' + esc(id.mac.slice(-5)) : ''} · ${esc(fmtDate(c.date))}</p>
     </header>
+    <div class="actions noprint">
+      ${miss ? `<button class="btn primary" id="rResume">${t('act.resume', { n: miss })}</button>` : ''}
+      <button class="btn ${miss ? '' : 'primary'}" id="rNext">${t('act.testAnother')}</button>
+      <button class="btn" id="rCompare">${t('act.compare')}</button>
+      <button class="btn" onclick="print()">${t('act.print')}</button>
+      <button class="btn" id="rExport">${t('act.exportSummary')}</button>
+      <button class="btn danger" id="rDelete">${t('act.delete')}</button>
+    </div>
     ${issues.length ? `<section><h2>${t('report.issues')}</h2><table class="tbl">${issues.map(row).join('')}</table></section>` : ''}
     <section><h2>${t('report.components')}</h2><table class="tbl">
       <tr><th colspan="3" class="group">${t('report.critical')}</th></tr>${TESTS.filter(x => x[1] === 'crit').map(row).join('')}
@@ -138,18 +152,13 @@ export function showReport(c) {
       <dt>PCBA</dt><dd>${esc(id.pcba || na)}</dd><dt>${t('field.serial')}</dt><dd>${t('field.serialNote')}</dd>
       ${id.noteKey ? `<dt>${t('field.note')}</dt><dd>${t(id.noteKey)}</dd>` : ''}</dl></section>
     <section><h2>${t('report.manual')}</h2><ul class="list">${t('report.manualList').split('|').map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>
-    <div class="actions noprint">
-      ${miss ? `<button class="btn primary" id="rResume">${t('act.resume', { n: miss })}</button>` : ''}
-      <button class="btn ${miss ? '' : 'primary'}" id="rNext">${t('act.testAnother')}</button>
-      <button class="btn" id="rCompare">${t('act.compare')}</button>
-      <button class="btn" onclick="print()">${t('act.print')}</button>
-      <button class="btn" id="rExport">${t('act.exportSummary')}</button>
-    </div>`;
+`;
   $('#lbl').onchange = e => {
     c.label = e.target.value.trim() || c.label; save();
     const r = c.identity.mac && ctx.registry[c.identity.mac];
     if (r) { r.alias = c.label; saveRegistry(); saveSummary(summaryMarkdown()); }
   };
+  $('#rDelete').onclick = () => remove({ date: c.date }, t('confirm.deleteTest', { date: fmtDate(c.date) }), t('act.delete'), showMine);
   $('#rNext').onclick = () => ctx.hooks.start();
   $('#rResume')?.addEventListener('click', () => ctx.hooks.resume(c));
   $('#rCompare').onclick = showCompare;
@@ -164,7 +173,7 @@ export function showCompare() {
   if (!done.length) { $('#panel').innerHTML = `<p>${t('compare.empty')}</p><div class="actions"><button class="btn primary" id="cNew">${t('act.start')}</button></div>`; $('#cNew').onclick = () => ctx.hooks.start(); return; }
   const keys = ['buttons', 'triggers', 'l_drift', 'r_drift', 'l_return', 'r_return', 'l_circ', 'r_circ', 'touchpad', 'gyro', 'rumble_l', 'rumble_r', 'lightbar', 'usb', 'bt', 'battery'];
   $('#panel').innerHTML = `<h2>${t('compare.title')}</h2><div class="scroll"><table class="tbl cmp">
-    <tr><th></th>${done.map(c => `<th scope="col">${esc(c.label)}</th>`).join('')}</tr>
+    <tr><th></th>${done.map(c => `<th scope="col">${esc(c.label)}<button class="link noprint" data-del="${esc(c.date)}">${t('act.delete')}</button></th>`).join('')}</tr>
     <tr><th scope="row">${t('compare.state')}</th>${done.map(c => `<td>${badge(c.cls, t('verdict.' + c.cls))}</td>`).join('')}</tr>
     <tr><th scope="row">${t('field.model')}</th>${done.map(c => `<td>${esc(t(c.identity.modelKey || 'ds4.model.unknown'))} ${esc(c.identity.board || '')}</td>`).join('')}</tr>
     <tr><th scope="row">${t('report.evidence')}</th>${done.map(c => { const e = evidenceLevel(c); return `<td>${badge(e.cls, t('auth.' + e.lvl))}</td>`; }).join('')}</tr>
@@ -172,26 +181,54 @@ export function showCompare() {
   </table></div>
   <div class="actions noprint"><button class="btn primary" id="cNew">${t('act.testAnother')}</button><button class="btn" onclick="print()">${t('act.print')}</button></div>`;
   $('#cNew').onclick = () => ctx.hooks.start();
+  bindDelete($('#panel'), showCompare);
 }
 
 // Registry entries from older versions stored a localized verdict and date; read both shapes.
 const lastCls = e => e.last?.cls || e.last?.verdict?.cls || 'na';
 const lastDate = e => { const d = e.last?.date; return d && !isNaN(Date.parse(d)) ? fmtDate(d) : d || '—'; };
 
-export function myControllersHtml() {
+const countText = n => n === 1 ? t('mine.test1') : n ? t('mine.tests', { n }) : t('mine.noTests');
+const testRows = recs => [...recs].reverse().map(r => `<li><span>${badge(r.cls, t('verdict.' + r.cls))}</span><span class="num">${esc(fmtDate(r.date))}</span>
+  <span class="row-actions"><button class="link" data-open="${esc(r.date)}">${t('act.open')}</button><button class="link" data-del="${esc(r.date)}">${t('act.delete')}</button></span></li>`).join('');
+
+// Every saved controller with its tests: open one, delete one, or delete the controller.
+export function showMine() {
+  ctx.hooks.view('mine');
   const mine = Object.entries(ctx.registry).sort((a, b) => String(b[1].last?.date || '').localeCompare(String(a[1].last?.date || '')));
-  if (!mine.length) return '';
-  return `<section class="mine" aria-labelledby="mineH"><h2 id="mineH">${t('mine.title')} <span class="count">${mine.length}</span></h2>
-    <div class="scroll"><table class="tbl"><tr><th>${t('mine.name')}</th><th>${t('mine.last')}</th><th>${t('field.model')}</th><th>MAC</th><th>${t('mine.history')}</th><th>${t('mine.date')}</th></tr>
-    ${mine.map(([mac, e]) => `<tr><th scope="row">${esc(e.alias)}</th><td>${badge(lastCls(e), t('verdict.' + lastCls(e)))}</td><td>${esc(e.modelKey ? t(e.modelKey) : e.model || t('common.na'))} ${esc(e.board || '')}</td><td class="num">…${esc(mac.slice(-5))}</td><td class="hist">${(e.hist || []).map(s => SHAPE[s]).join('')}</td><td>${esc(lastDate(e))}</td></tr>`).join('')}
-    </table></div>
-    <div class="actions"><button class="btn" id="mExport">${t('act.exportSummary')}</button><button class="btn" id="mHistory">${t('act.exportHistory')}</button></div>
-    <p class="small">${t(ctx.storage === 'server' ? 'mine.storageServer' : 'mine.storageBrowser')}</p></section>`;
-}
-export function bindMine() {
+  const loose = history().filter(r => !r.mac || !ctx.registry[r.mac]);
+  const any = mine.length || loose.length;
+  $('#panel').innerHTML = `<h2>${t('mine.title')}</h2>
+    ${any ? '' : `<p>${t('mine.empty')}</p><div class="actions"><button class="btn primary" id="mNew">${t('act.start')}</button></div>`}
+    ${mine.map(([mac, e]) => {
+      const recs = history().filter(r => r.mac === mac);
+      return `<details class="pad"><summary><span class="pad-name">${esc(e.alias)}</span>${e.last ? badge(lastCls(e), t('verdict.' + lastCls(e))) : ''}
+        <span class="small">${esc(e.modelKey ? t(e.modelKey) : e.model || t('common.na'))} · …${esc(mac.slice(-5))} · ${esc(lastDate(e))} · ${countText(recs.length)}</span></summary>
+        <ul class="tests">${testRows(recs)}</ul><button class="btn danger" data-pad="${esc(mac)}">${t('mine.deletePad')}</button></details>`;
+    }).join('')}
+    ${loose.length ? `<details class="pad"><summary><span class="pad-name">${t('mine.unnamed')}</span><span class="small">${countText(loose.length)}</span></summary><p class="small">${t('mine.unnamedNote')}</p><ul class="tests">${testRows(loose)}</ul></details>` : ''}
+    ${any ? `<div class="actions"><button class="btn" id="mExport">${t('act.exportSummary')}</button><button class="btn" id="mHistory">${t('act.exportHistory')}</button><button class="btn danger" id="mAll">${t('act.deleteAll')}</button></div>` : ''}
+    <p class="small">${t(ctx.storage === 'server' ? 'mine.storageServer' : 'mine.storageBrowser')}</p>`;
+  $('#mNew')?.addEventListener('click', () => ctx.hooks.start());
   $('#mExport')?.addEventListener('click', exportSummary);
   $('#mHistory')?.addEventListener('click', () => downloadFile('controller-history.json', JSON.stringify({ controllers: ctx.registry, history: history() }, null, 2), 'application/json'));
+  $('#mAll')?.addEventListener('click', () => remove({ all: true }, t('confirm.deleteAll'), t('act.deleteAll'), showMine));
+  for (const b of $$('[data-pad]', $('#panel'))) b.onclick = () => remove({ mac: b.dataset.pad }, t('confirm.deletePad', { name: ctx.registry[b.dataset.pad].alias }), t('mine.deletePad'), showMine);
+  for (const b of $$('[data-open]', $('#panel'))) b.onclick = () => {
+    const r = history().find(x => x.date === b.dataset.open);
+    showReport(ctx.session.find(c => c.date === r.date) || { ...structuredClone(r), raw: {} });
+  };
+  bindDelete($('#panel'), showMine);
 }
+async function remove(what, msg, label, then) {
+  if (!(await sure(msg, label))) return;
+  const open = $$('details[open] [data-pad]').map(b => b.dataset.pad);
+  if (!(await forget(what))) return banner(t('err.delete'));
+  saveSummary(summaryMarkdown());
+  then();
+  for (const mac of open) { const d = $$('[data-pad]').find(b => b.dataset.pad === mac)?.closest('details'); if (d) d.open = true; }
+}
+const bindDelete = (root, then) => { for (const b of $$('[data-del]', root)) b.onclick = () => remove({ date: b.dataset.del }, t('confirm.deleteTest', { date: fmtDate(b.dataset.del) }), t('act.delete'), then); };
 
 // Plain-text summary, easy to share or paste anywhere.
 export function summaryMarkdown() {

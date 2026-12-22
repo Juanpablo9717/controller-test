@@ -1,9 +1,9 @@
 // Entry point: boot, views, compatibility screens, basic (Gamepad API) mode, 3D/2D pad.
 import { $, $$, esc, environment, lsGet, lsSet } from './util.js';
 import { t, num } from './i18n.js';
-import { ctx, go, save, stopRun, loadRegistry, missingTests, doneButtons, resetLink, banner } from './core.js';
+import { ctx, txt, go, save, stopRun, loadRegistry, missingTests, doneButtons, resetLink, banner, ui, jump, advance, continueAll, sure } from './core.js';
 import { STEPS } from './steps.js';
-import { finishController, showReport, showCompare, myControllersHtml, bindMine } from './report.js';
+import { finishController, showReport, showCompare, showMine, badge, shape } from './report.js';
 import { createPad2D } from './pad2d.js';
 import { showMulti, stopMulti } from './multi.js';
 import { beaconVisit, fetchStats, statsConfigured, optedOut, setOptOut } from './metrics.js';
@@ -12,14 +12,17 @@ const env = environment();
 ctx.steps = STEPS;
 ctx.device.selfTest();
 
-// ---- Views: home | run | report | compare | basic ----
+// ---- Views: home | run | report | mine | compare | multi | basic ----
 function view(name) {
   if (name !== 'multi') stopMulti();
   document.body.dataset.view = name;
   $('#landing').hidden = name !== 'home';
   $('#run').hidden = name !== 'run';
-  $('#panel').hidden = !['report', 'compare', 'basic', 'multi'].includes(name);
+  $('#panel').hidden = !['report', 'mine', 'compare', 'basic', 'multi'].includes(name);
   $('#seo').hidden = name !== 'home';
+  $('#foot').hidden = name === 'run'; // the test owns the whole screen
+  $('#rail').hidden = !['run', 'report'].includes(name);
+  if (name === 'report') renderRail(-1);
   ctx.pad?.setTurntable(name === 'home');
   if (name === 'home') { ctx.pad?.setCamera('idle'); ctx.pad?.setCallouts(exampleCallouts()); }
   window.scrollTo({ top: 0 });
@@ -30,23 +33,56 @@ const exampleCallouts = () => [
   { anchor: 'touchpad', text: t('home.example.touch') },
 ];
 
-function renderStep(step, i) {
-  view('run');
-  const shown = STEPS.length;
-  $('#stepbar').innerHTML = STEPS.map((s, j) => `<li class="${j < i ? 'done' : j === i ? 'cur' : ''}"${j === i ? ' aria-current="step"' : ''}><span>${t(`step.${s.id}.short`)}</span></li>`).join('');
-  $('#stepbar').setAttribute('aria-label', t('run.progress', { i: i + 1, n: shown }));
-  $('#stepTitle').textContent = t(`step.${step.id}.title`);
-  $('#stepMeta').textContent = ctx.queue ? t('run.resuming', { n: ctx.queue.length + 1 }) : t('run.stepOf', { i: i + 1, n: shown });
-  $('#instr').innerHTML = t(`step.${step.id}.instr`);
-  $('#hint').hidden = step.allowOptionsSkip === false;
-  // Re-trigger the enter transition.
-  const r = $('#run'); r.classList.remove('enter'); void r.offsetWidth; r.classList.add('enter');
+// ---- Test list: where the run is, what each test gave, and the way to any of them ----
+const RAIL = [['rail.connection', 'usb', 'identity'], ['', 'rest'], ['', 'buttons'], ['', 'triggers'], ['', 'sticks'], ['', 'return'], ['', 'touchpad'], ['', 'motion'], ['', 'rumble'], ['', 'lightbar'], ['rail.bluetooth', 'btConnect', 'btStable']];
+const SEVERITY = ['na', 'pass', 'warn', 'fail'];
+function railState(ids) {
+  if (ids[0] === 'usb') return ctx.cur?.identity.pid ? 'pass' : '';
+  const got = STEPS.filter(s => ids.includes(s.id)).flatMap(s => s.keys).map(k => ctx.cur?.tests[k]?.status).filter(Boolean);
+  return SEVERITY.findLast(s => got.includes(s)) || '';
+}
+function renderRail(i) {
+  $('#rail ol').innerHTML = RAIL.map(([key, ...ids]) => {
+    const cur = i >= 0 && ids.includes(STEPS[i].id), st = railState(ids);
+    return `<li><button data-step="${ids[0]}"${cur ? ' aria-current="step"' : ''}><span>${t(key || `step.${ids[0]}.title`)}</span>${st ? shape(st) : ''}<span class="sr">${st ? t(ids[0] === 'usb' ? 'rail.connected' : 'st.' + st) : t('run.state.todo')}</span></button></li>`;
+  }).join('');
+  for (const b of $$('#rail ol button')) b.onclick = () => jump(STEPS.findIndex(s => s.id === b.dataset.step));
+  // Narrow windows show the list as a strip: keep the current test in sight.
+  const ol = $('#rail ol'), c = $('#rail [aria-current]'); if (c) ol.scrollLeft = c.offsetLeft - (ol.clientWidth - c.offsetWidth) / 2;
+  const some = Object.values(ctx.cur?.tests || {}).some(x => x.status !== 'na');
+  $('#railReport').hidden = i < 0 || !some;
+  $('#railAll').hidden = i < 0 || !ctx.manual || !missingTests(ctx.cur, true).length;
 }
 
-function start() {
-  if (ctx.step && !confirm(t('confirm.abandon'))) return;
+function renderStep(step, i) {
+  if (document.body.dataset.view !== 'run') view('run');
+  renderRail(i);
+  $('#stepTitle').textContent = t(`step.${step.id}.title`);
+  ui.instr(t(`step.${step.id}.instr`));
+  $('#hint').title = t('run.hint');
+  // Re-trigger the enter transition.
+  const r = $('#run'); r.dataset.step = step.id; r.classList.remove('enter'); void r.offsetWidth; r.classList.add('enter');
+  ui.say('');
+  $('#stepTitle').focus({ preventScroll: true });
+}
+
+// The end of a step: a verdict in words first, the numbers under it.
+function renderResult(step) {
+  const got = step.keys.filter(k => ctx.cur.tests[k]);
+  const st = SEVERITY.findLast(s => got.some(k => ctx.cur.tests[k].status === s)) || 'na';
+  const line = t(st === 'na' ? 'run.result.na' : `step.${step.id}.result.${st}`);
+  renderRail(ctx.stepIdx);
+  ui.hero(badge(st)); ui.instr(line); ui.say(`${t('st.' + st)}. ${line}`);
+  ui.status(`<dl class="result">${got.map(k => { const x = ctx.cur.tests[k]; return `<dt>${got.length > 1 ? shape(x.status) : ''}${t('test.' + k)}</dt><dd class="num">${esc(txt(x.value))}</dd>${x.detail && st !== 'pass' && x.status !== 'pass' ? `<dd class="small">${esc(txt(x.detail))}</dd>` : ''}`; }).join('')}</dl>`);
+  $('#cv').hidden = true;
+  const last = ctx.stepIdx === STEPS.length - 1 || (ctx.queue && !ctx.queue.length), again = ctx.stepIdx, manual = ctx.manual, queue = ctx.queue;
+  ui.actions([[t(last ? 'act.report' : 'act.nextStep'), advance, true], [t('act.again'), () => { go(again); ctx.manual = manual; ctx.queue = queue; renderRail(again); }]]);
+}
+
+async function start() {
+  if (ctx.step && !(await sure(t('confirm.abandon'), t('act.leave'), false))) return;
   stopRun();
-  ctx.queue = null;
+  ctx.queue = null; ctx.manual = false;
   ctx.cur = { label: t('common.controllerN', { n: ctx.session.length + 1 }), identity: {}, tests: {}, evidence: {}, raw: {} };
   ctx.session = [...ctx.session.filter(c => c.cls).slice(-19), ctx.cur]; // ponytail: last 20 results per browser session
   save();
@@ -58,7 +94,7 @@ function resume(c) {
   ctx.cur = c;
   const missing = new Set(missingTests(c));
   for (const k of missing) delete c.tests[k];
-  delete c.cls;
+  ctx.manual = false;
   const usbNow = ctx.hid.dev && ctx.transport === 'usb';
   ctx.queue = STEPS.map((_, i) => i).filter(i => (i === 0 && !usbNow) || (STEPS[i].keys || []).some(k => missing.has(k)));
   if (usbNow) { resetLink(); c.identity.transport = 'usb'; }
@@ -66,15 +102,14 @@ function resume(c) {
   go(ctx.queue.shift());
 }
 
-function home() {
-  if (ctx.step && !confirm(t('confirm.abandon'))) return;
-  stopRun();
-  view('home');
-  $('#mine').innerHTML = myControllersHtml();
-  bindMine();
-}
+// Leaving a running test asks first; then the new view opens.
+const leaveFor = open => async () => {
+  if (ctx.step && !(await sure(t('confirm.abandon'), t('act.leave'), false))) return;
+  stopRun(); open();
+};
+const home = leaveFor(() => view('home'));
 
-ctx.hooks = { render: renderStep, finish: finishController, view, start, resume };
+ctx.hooks = { render: renderStep, result: renderResult, finish: finishController, view, start, resume };
 
 // ---- Compatibility ----
 function compat() {
@@ -90,7 +125,7 @@ function compat() {
   box.innerHTML = `<p>${msg}</p><div class="actions">
     <button class="btn primary" id="shareLink">${t(canShare ? 'compat.share' : 'compat.copy')}</button>
     ${'getGamepads' in navigator ? `<button class="btn" id="basicBtn">${t('compat.basic')}</button>` : ''}</div>`;
-  $('#start').hidden = true;
+  $('#start').hidden = $('#pick').hidden = true;
   $('#shareLink').onclick = async () => {
     try { if (canShare) await navigator.share({ title: document.title, url: location.href }); else { await navigator.clipboard.writeText(location.href); $('#shareLink').textContent = t('compat.copied'); } } catch {}
   };
@@ -152,7 +187,18 @@ function frame() {
   if (document.body.dataset.view === 'basic') return;
   if (ctx.S || ctx.step) ctx.pad?.update(ctx.S, ctx.led, doneButtons);
   const cv = $('#cv');
-  if (ctx.step?.draw && cv && !cv.hidden) { try { ctx.step.draw(cv.getContext('2d')); } catch (e) { console.error(e); } }
+  if (!ctx.step || ctx.result) return;
+  try {
+    ctx.step.paint?.();
+    if (ctx.step.draw && cv && !cv.hidden && cv.clientHeight) {
+      const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(devicePixelRatio || 1, 2);
+      if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+      const g = cv.getContext('2d');
+      g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+      g.font = `500 ${Math.round(Math.min(20, Math.max(15, h * 0.05)))}px "Archivo Variable", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      ctx.step.draw(g, w, h);
+    }
+  } catch (e) { console.error(e); }
 }
 
 // ---- Shell ----
@@ -189,17 +235,19 @@ async function stats() {
 // ---- Boot ----
 $('#start').onclick = start;
 $('#navTest').onclick = () => (ctx.step ? null : start());
-$('#navMine').onclick = () => { home(); $('#mine').scrollIntoView({ behavior: 'smooth' }); };
-$('#navCompare').onclick = () => { if (ctx.step && !confirm(t('confirm.abandon'))) return; stopRun(); showCompare(); };
-const multi = () => { if (ctx.step && !confirm(t('confirm.abandon'))) return; stopRun(); showMulti(); };
-$('#navMulti').onclick = multi;
-$('#startMulti').onclick = multi;
+$('#navMine').onclick = leaveFor(showMine);
+$('#navCompare').onclick = leaveFor(showCompare);
+// The list of tests is the picker: open the run with nothing started but the first buttons test.
+$('#pick').onclick = async () => { await start(); if (ctx.stepIdx === 0) jump(STEPS.findIndex(s => s.id === 'buttons')); };
+$('#railReport').onclick = finishController;
+$('#railAll').onclick = continueAll;
+$('#navMulti').onclick = leaveFor(showMulti);
 $('#homeLink').onclick = e => { if (document.body.dataset.view !== 'home') { e.preventDefault(); home(); } };
 theme();
 langHint();
 compat();
 view('home');
-loadRegistry().then(() => { $('#mine').innerHTML = myControllersHtml(); bindMine(); });
+loadRegistry();
 requestAnimationFrame(() => setTimeout(mountPad, 0)); // after first paint
 requestAnimationFrame(frame);
 stats();

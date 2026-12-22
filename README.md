@@ -35,7 +35,7 @@ src/index.html        page template ({{i18n.key}} placeholders)
 src/i18n/en.json      English (default); es.json Spanish. Same keys, build fails if one is missing.
 src/js/app.js         boot, views, compatibility screens, basic mode
 src/js/core.js        state, limits, step runner, connection, storage
-src/js/steps.js       the guided steps
+src/js/steps.js       the tests: run in order, or opened one by one from the list
 src/js/report.js      grading, verdict, report, exports
 src/js/hid.js         WebHID wrapper (read-only by construction)
 src/js/devices/ds4.js DualShock 4 protocol: parsing, identity, output

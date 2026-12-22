@@ -2,36 +2,43 @@
 // enter() may assign this.finish / this.draw / this.onDisconnect (reset by the runner on every step).
 import { $, esc, mean, std, pp, median, gradeLow, gradeHigh, worst, sleep } from './util.js';
 import { t, num } from './i18n.js';
-import { ctx, LIMITS, T, E, L, ui, next, skip, later, alive, stepToken, ask, connect, resetLink, setOutput, saveRegistry, banner, pressed, doneButtons } from './core.js';
+import { ctx, LIMITS, T, E, L, ui, next, skip, later, alive, stepToken, ask, connect, resetLink, setOutput, saveRegistry, go, banner, samePad, doneButtons } from './core.js';
 import { evalUsb, evalBt } from './report.js';
 
 const C = 128;
 const sectors = () => new Array(36).fill(0);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const FONT = '"Archivo Variable", system-ui, sans-serif';
 const fmtSigned = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + num(Math.abs(v));
 
-// ---- Canvas helpers (canvas is 1040x520, drawn at 2x) ----
-function clear(g) { g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.font = `500 24px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; }
-function polar(g, cx, cy, R, st, x, y, label) {
+// ---- Live drawings. draw(g, w, h) works in CSS pixels: the canvas follows its box, so labels never shrink. ----
+function polar(g, cx, cy, R, { sectors: sec, limit, square, marks = [], x, y, label }) {
   const k = R / 128;
-  g.lineWidth = 2; g.strokeStyle = css('--rule');
+  g.lineWidth = 1.5; g.strokeStyle = css('--ink-2');
   g.beginPath(); g.arc(cx, cy, 127 * k, 0, 7); g.stroke();
-  g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
-  g.strokeStyle = css('--pass'); g.setLineDash([4, 6]); g.beginPath(); g.arc(cx, cy, LIMITS.stickDrift.pass * k, 0, 7); g.stroke(); g.setLineDash([]);
-  if (st) {
-    g.strokeStyle = css('--ink'); g.lineWidth = 2; g.beginPath();
-    st.forEach((r, i) => { const a = (i + 0.5) / st.length * Math.PI * 2; const px = cx + Math.cos(a) * r * k, py = cy + Math.sin(a) * r * k; i ? g.lineTo(px, py) : g.moveTo(px, py); });
-    g.closePath(); g.stroke();
+  g.strokeStyle = css('--rule'); g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+  if (limit) { // the pass limit of this step
+    g.strokeStyle = css('--pass'); g.setLineDash([4, 4]); g.beginPath();
+    if (square) g.rect(cx - limit * k, cy - limit * k, limit * k * 2, limit * k * 2); else g.arc(cx, cy, limit * k, 0, 7);
+    g.stroke(); g.setLineDash([]);
   }
-  g.fillStyle = css('--signal'); g.beginPath(); g.arc(cx + (x - C) * k, cy + (y - C) * k, 8, 0, 7); g.fill();
-  g.fillStyle = css('--ink-2'); g.fillText(label, cx, cy + R + 28);
+  sec?.forEach((r, i) => { // covered edge: a thick arc, gaps are still missing
+    if (r < LIMITS.stickRange.warn) return;
+    g.strokeStyle = css('--ink'); g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, R, i / 36 * Math.PI * 2, (i + 1.05) / 36 * Math.PI * 2); g.stroke();
+  });
+  g.fillStyle = css('--ink-2'); for (const [mx, my] of marks) { g.beginPath(); g.arc(cx + (mx - C) * k, cy + (my - C) * k, 4, 0, 7); g.fill(); }
+  dot(g, cx + (x - C) * k, cy + (y - C) * k, 7);
+  g.fillStyle = css('--ink'); g.fillText(label, cx, cy + R + 20);
 }
-function bar(g, x, y, w, h, frac, color, label) {
-  g.fillStyle = css('--rule'); g.fillRect(x, y, w, h);
-  g.fillStyle = color; const f = Math.max(0, Math.min(1, frac)); g.fillRect(x, y + h * (1 - f), w, h * f);
-  g.fillStyle = css('--ink-2'); g.fillText(label, x + w / 2, y + h + 26);
+function dot(g, x, y, r) { g.fillStyle = css('--signal'); g.strokeStyle = css('--ink'); g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); }
+// Two sticks side by side, as large as the box allows.
+function twoSticks(g, w, h, l, r) {
+  const R = Math.max(30, Math.min(w / 4 - 14, (h - 44) / 2)), cy = R + 8;
+  polar(g, w / 4, cy, R, l); polar(g, w * 3 / 4, cy, R, r);
 }
+// HTML meters: name, bar with its target, and a tick once reached.
+const meters = rows => `<div class="meters">${rows.map(r => `<div class="meter${r.ok ? ' ok' : ''}"><span>${r.name}</span><b class="num">${r.text}</b>
+  <i><u style="width:${Math.min(100, r.v / r.max * 100).toFixed(1)}%"></u><s style="left:${r.target / r.max * 100}%"></s></i></div>`).join('')}</div>`;
+const dots = (n, of) => '●'.repeat(n) + '○'.repeat(of - n);
 const stickCallouts = s => [
   { anchor: 'stickL', text: `L  X ${fmtSigned(s.lx - C)}  Y ${fmtSigned(s.ly - C)}` },
   { anchor: 'stickR', text: `R  X ${fmtSigned(s.rx - C)}  Y ${fmtSigned(s.ry - C)}` },
@@ -39,16 +46,14 @@ const stickCallouts = s => [
 const dev = () => ctx.device;
 
 export const STEPS = [
-  { id: 'usb', camera: 'idle',
+  { id: 'usb', camera: 'idle', needsPad: false,
     enter() {
       ctx.pad?.setTurntable(true);
       ui.actions([[t('act.connect'), async () => {
         const tok = stepToken();
         if (!(await connect()) || !alive(tok)) return;
+        if (!samePad()) return;
         resetLink();
-        if (ctx.queue && ctx.cur.identity.pid && ctx.hid.dev.productId.toString(16).toUpperCase().padStart(4, '0') !== ctx.cur.identity.pid) {
-          banner(t('err.otherController', { name: esc(ctx.cur.label) })); return;
-        }
         if (ctx.transport === 'bt' || ctx.transport === 'bt-basic') banner(t('step.usb.isBt'));
         ctx.cur.identity.transport = ctx.transport;
         next();
@@ -66,6 +71,9 @@ export const STEPS = [
       if (!alive(tok) || !ctx.hid.dev) return;
       const { fields, evidence } = await dev().identity(ctx.hid, ctx.hid.dev, ctx.transport, ctx.cal);
       if (!alive(tok)) return;
+      // Re-read on a controller that already has results: a different MAC means a different controller.
+      const mac = ctx.cur.identity.mac;
+      if (mac && fields.mac && mac !== fields.mac) { ui.status(''); return banner(t('err.otherController', { name: esc(ctx.cur.label) })); }
       const id = Object.assign(ctx.cur.identity, fields);
       for (const [k, ev] of Object.entries(evidence)) E(k, ev);
       const bat = dev().battery(ctx.S);
@@ -84,7 +92,7 @@ export const STEPS = [
         ui.hero(esc(known.alias));
         ui.instr(t('step.identity.known', { n: known.count || 0 }));
       } else if (id.mac) {
-        ui.instr(`${t('step.identity.new')}<input id="alias" class="input" maxlength="40" placeholder="${esc(t('step.identity.aliasPh'))}" aria-label="${esc(t('step.identity.aliasLabel'))}">`);
+        ui.instr(`${t('step.identity.new')}<label class="field">${esc(t('step.identity.aliasLabel'))}<input id="alias" class="input" maxlength="40" placeholder="${esc(t('step.identity.aliasPh'))}"></label>`);
       } else ui.instr(t('step.identity.noMac'));
       const proceed = () => {
         const alias = $('#alias')?.value.trim();
@@ -105,67 +113,73 @@ export const STEPS = [
   },
   { id: 'rest', camera: 'idle', keys: ['l_drift', 'l_noise', 'r_drift', 'r_noise', 'accel'],
     enter() {
-      let phase = 'wait', t0 = 0, buf;
-      const restart = (tt, msg) => { phase = 'wait'; t0 = tt; if (msg) ui.status(msg); };
+      let phase = 'wait', t0 = 0, buf, note = t('step.rest.preparing');
       ui.std();
       ctx.onReport = (s, tt) => {
         ctx.pad?.setCallouts(stickCallouts(s));
         if (!t0) t0 = tt;
         if (phase === 'wait') {
-          ui.hero(`${Math.ceil((2000 - (tt - t0)) / 1000)}`); ui.status(t('step.rest.preparing'));
+          ui.hero(`${Math.ceil((5000 - (tt - t0)) / 1000)}`); ui.status(note);
           if (tt - t0 > 2000) { phase = 'cap'; t0 = tt; buf = { lx: [], ly: [], rx: [], ry: [], l2: [], r2: [], g: [[], [], []], a: [], ref: s.aMag }; }
           return;
         }
         const moved = (s.full && (Math.abs(s.aMag - buf.ref) > 0.12 || s.gyro.some(v => Math.abs(v) > 25))) ||
           Math.hypot(s.lx - C, s.ly - C) > 50 || Math.hypot(s.rx - C, s.ry - C) > 50;
-        if (moved) return restart(tt, t('step.rest.moved'));
+        if (moved) { phase = 'wait'; t0 = tt; note = `<b>${t('step.rest.moved')}</b>`; ui.say(t('step.rest.moved')); return; }
         for (const k of ['lx', 'ly', 'rx', 'ry', 'l2', 'r2']) buf[k].push(s[k]);
         if (s.full) { s.gyro.forEach((v, i) => buf.g[i].push(v)); buf.a.push(s.aMag); }
         ui.hero(`${Math.ceil((3000 - (tt - t0)) / 1000)}`); ui.status(t('step.rest.measuring'));
-        if (tt - t0 >= 3000) { ctx.onReport = null; evalRest(buf); ui.hero('✓'); later(next, 500); }
+        if (tt - t0 >= 3000) { ctx.onReport = null; evalRest(buf); next(); }
       };
     },
   },
-  { id: 'buttons', camera: 'idle', keys: ['buttons'], allowOptionsSkip: false,
+  { id: 'buttons', camera: 'buttons', keys: ['buttons'], allowOptionsSkip: false,
     enter() {
       const all = dev().buttons, name = b => t(b.labelKey);
       const missing = () => all.filter(b => !doneButtons.has(b.id));
       const show = () => {
         ui.hero(`${doneButtons.size}<span class="of">/${all.length}</span>`);
-        ui.status(missing().length ? `${t('step.buttons.missing')} ${missing().map(name).join(', ')}` : '');
+        ui.status(`<ul class="keys">${all.map(b => `<li class="${doneButtons.has(b.id) ? 'seen' : ''}${ctx.S?.pressed.has(b.id) ? ' on' : ''}">${doneButtons.has(b.id) ? '✓ ' : ''}${esc(name(b))}</li>`).join('')}</ul>`);
       };
       this.finish = () => {
         const m = missing().map(name);
         T('buttons', m.length ? 'fail' : 'pass', `${doneButtons.size}/${all.length}`, m.length ? L('det.buttons.fail', { list: m.join(', ') }) : L('det.buttons.ok'));
       };
       show();
+      let asking = false;
       const std = () => ui.actions([[t('act.finish'), () => {
         if (!missing().length) { this.finish(); return next(); }
+        asking = true;
         ui.status(t('step.buttons.sure', { list: missing().map(name).join(', ') }));
-        ui.actions([[t('act.keepTesting'), () => { show(); std(); }, true], [t('act.markFail'), () => { this.finish(); next(); }], [t('act.skip'), skip]]);
+        ui.actions([[t('act.keepTesting'), () => { asking = false; std(); }, true], [t('act.markFail'), () => { this.finish(); next(); }], [t('act.skip'), skip]]);
       }], [t('act.skip'), skip]]);
       std();
       ctx.onReport = s => {
-        let changed = false;
-        for (const b of all) if (s.pressed.has(b.id) && !doneButtons.has(b.id)) { doneButtons.add(b.id); changed = true; }
-        if (changed) { show(); if (!missing().length) { this.finish(); ctx.onReport = null; later(next, 600); } }
+        const n = doneButtons.size;
+        for (const b of all) if (s.pressed.has(b.id)) doneButtons.add(b.id);
+        if (doneButtons.size > n && !missing().length) { show(); this.finish(); ctx.onReport = null; later(next, 600); }
       };
+      this.paint = () => asking || show();
     },
   },
   { id: 'triggers', camera: 'front', keys: ['triggers'],
     enter() {
       const m = { l2: [255, 0], r2: [255, 0] };
       this.finish = () => {
+        if (Math.max(m.l2[1], m.r2[1]) < 30) return T('triggers', 'na', L('val.notTested'), L('det.noInput'));
         const rest = ctx.cur.raw.trigRest ?? Math.max(m.l2[0], m.r2[0]);
         const maxV = Math.min(m.l2[1], m.r2[1]);
         T('triggers', worst(gradeLow(rest, LIMITS.trigRest), gradeHigh(maxV, LIMITS.trigMax)), `L2 ${m.l2[1]} · R2 ${m.r2[1]}`,
           L('det.triggers', { rest: num(rest), restMax: LIMITS.trigRest.pass, max: LIMITS.trigMax.pass }));
       };
-      this.draw = g => { const S = ctx.S; clear(g); bar(g, 300, 30, 140, 420, (S?.l2 || 0) / 255, css('--signal'), `L2 ${S?.l2 ?? 0} · max ${m.l2[1]}`); bar(g, 600, 30, 140, 420, (S?.r2 || 0) / 255, css('--signal'), `R2 ${S?.r2 ?? 0} · max ${m.r2[1]}`); };
+      this.paint = () => {
+        const S = ctx.S; if (!S) return;
+        const full = k => m[k][1] >= LIMITS.trigMax.pass;
+        ui.status(meters(['l2', 'r2'].map(k => ({ name: `${k.toUpperCase()} · ${t(!full(k) ? 'step.triggers.squeeze' : S[k] >= 10 ? 'step.triggers.release' : 'step.triggers.done')}`, v: S[k], max: 255, target: LIMITS.trigMax.pass, ok: full(k), text: S[k] }))));
+      };
       ui.std();
       ctx.onReport = s => {
         for (const k of ['l2', 'r2']) { m[k][0] = Math.min(m[k][0], s[k]); m[k][1] = Math.max(m[k][1], s[k]); }
-        ui.hero(`${s.l2}<span class="of"> · </span>${s.r2}`);
         ctx.pad?.setCallouts([{ anchor: 'l2', text: `L2 ${s.l2}` }, { anchor: 'r2', text: `R2 ${s.r2}` }]);
         if (m.l2[1] >= LIMITS.trigMax.pass && m.r2[1] >= LIMITS.trigMax.pass && s.l2 < 10 && s.r2 < 10) { ctx.onReport = null; this.finish(); later(next, 400); }
       };
@@ -174,16 +188,19 @@ export const STEPS = [
   { id: 'sticks', camera: 'top', keys: ['l_range', 'l_circ', 'r_range', 'r_circ'],
     enter() {
       const sec = { l: sectors(), r: sectors() };
+      const covered = side => sec[side].filter(r => r >= LIMITS.stickRange.warn).length;
       const t0 = performance.now();
       this.finish = () => {
         for (const side of ['l', 'r']) {
           const a = sec[side], minR = Math.min(...a), med = median(a);
+          if (!a.some(Boolean)) { for (const k of ['_range', '_circ']) T(side + k, 'na', L('val.notTested'), L('det.noInput')); continue; }
           const circ = mean(a.map(r => Math.abs(r - med))) / 127 * 100;
           T(side + '_range', gradeHigh(minR, LIMITS.stickRange), `${num(minR)} / 127`, L('det.range', { ideal: LIMITS.stickRange.pass }));
           T(side + '_circ', minR < 60 ? 'fail' : gradeLow(circ, LIMITS.stickCirc), `${num(circ, 1)} %`, L('det.circ', { ideal: LIMITS.stickCirc.pass }));
         }
       };
-      this.draw = g => { const S = ctx.S; clear(g); if (!S) return; polar(g, 270, 240, 200, sec.l, S.lx, S.ly, t('common.left')); polar(g, 770, 240, 200, sec.r, S.rx, S.ry, t('common.right')); };
+      const side = (k, x, y, name) => ({ sectors: sec[k], limit: LIMITS.stickRange.pass, x, y, label: `${name} ${Math.round(covered(k) / 36 * 100)} %` });
+      this.draw = (g, w, h) => { const S = ctx.S; if (S) twoSticks(g, w, h, side('l', S.lx, S.ly, t('common.left')), side('r', S.rx, S.ry, t('common.right'))); };
       ui.std();
       ctx.onReport = s => {
         for (const [side, x, y] of [['l', s.lx, s.ly], ['r', s.rx, s.ry]]) {
@@ -192,16 +209,15 @@ export const STEPS = [
           const i = Math.floor(((Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 36) % 36;
           sec[side][i] = Math.max(sec[side][i], r);
         }
-        const covered = side => sec[side].filter(r => r >= LIMITS.stickRange.warn).length;
         ui.hero(`${Math.round((covered('l') + covered('r')) / 72 * 100)}<span class="of"> %</span>`);
-        ui.status(t('step.sticks.progress', { l: covered('l'), r: covered('r') }));
+        ui.status(t('step.sticks.progress'));
         if (covered('l') === 36 && covered('r') === 36 && performance.now() - t0 > 4000) { ctx.onReport = null; this.finish(); later(next, 600); }
       };
     },
   },
   { id: 'return', camera: 'top', keys: ['l_return', 'r_return'],
     enter() {
-      const st = { l: { armed: false, vals: [] }, r: { armed: false, vals: [] } };
+      const st = { l: { armed: false, vals: [], pts: [] }, r: { armed: false, vals: [], pts: [] } };
       this.finish = () => {
         for (const side of ['l', 'r']) {
           const v = st[side].vals;
@@ -210,10 +226,11 @@ export const STEPS = [
           T(side + '_return', gradeLow(w, LIMITS.stickReturn), num(w), L('det.return', { ideal: LIMITS.stickReturn.pass, n: v.length, vals: v.join(', ') }));
         }
       };
-      this.draw = g => { const S = ctx.S; clear(g); if (!S) return; polar(g, 270, 240, 200, null, S.lx, S.ly, `${t('common.left')}: ${st.l.vals.join(' · ') || '—'}`); polar(g, 770, 240, 200, null, S.rx, S.ry, `${t('common.right')}: ${st.r.vals.join(' · ') || '—'}`); };
+      const side = (o, x, y, name) => ({ limit: LIMITS.stickReturn.pass, square: true, marks: o.pts, x, y, label: `${name} ${dots(o.vals.length, 3)}` });
+      this.draw = (g, w, h) => { const S = ctx.S; if (S) twoSticks(g, w, h, side(st.l, S.lx, S.ly, t('common.left')), side(st.r, S.rx, S.ry, t('common.right'))); };
       ui.std();
-      const show = () => { ui.hero(`${st.l.vals.length + st.r.vals.length}<span class="of">/6</span>`); ui.status(t('step.return.progress', { l: st.l.vals.length, r: st.r.vals.length })); };
-      show();
+      const show = () => { ui.hero(`${st.l.vals.length + st.r.vals.length}<span class="of">/6</span>`); ui.status(st.l.armed || st.r.armed ? `<b>${t('step.return.letGo')}</b>` : t('step.return.push')); };
+      this.paint = show;
       ctx.onReport = s => {
         for (const [side, kx, ky] of [['l', 'lx', 'ly'], ['r', 'rx', 'ry']]) {
           const o = st[side], r = Math.hypot(s[kx] - C, s[ky] - C);
@@ -222,8 +239,8 @@ export const STEPS = [
             o.armed = false;
             later(() => {
               const S = ctx.S; if (!S) return;
+              o.pts.push([S[kx], S[ky]]);
               o.vals.push(Math.max(Math.abs(S[kx] - C), Math.abs(S[ky] - C)));
-              show();
               if (st.l.vals.length >= 3 && st.r.vals.length >= 3 && ctx.onReport) { ctx.onReport = null; this.finish(); later(next, 600); }
             }, 500);
           }
@@ -237,18 +254,19 @@ export const STEPS = [
       if (!ctx.S?.full) { T('touchpad', 'na', L('val.unavailable'), L('det.noFullMode')); return next(); }
       const { w: TW, h: TH } = dev().touchpad;
       this.finish = () => {
+        if (!cells.size) return T('touchpad', 'na', L('val.notTested'), L('det.noInput'));
         const cov = cells.size / 32 * 100;
         const g = gradeHigh(cov, LIMITS.touchCover);
         T('touchpad', two ? g : worst(g, 'warn'), `${num(cov)} % · ${two ? '2 ✓' : '2 ✗'}`, L('det.touch', { ideal: LIMITS.touchCover.pass }));
         E('touch', outOfRange ? { status: 'sus', textKey: 'ev.touch.sus' } : { status: 'ok', textKey: 'ev.touch.ok' });
       };
-      this.draw = g => {
-        clear(g);
-        const W = 960, H = 440, x0 = 40, y0 = 20;
-        for (let i = 0; i < 32; i++) { const cx = i % 8, cy = Math.floor(i / 8); g.fillStyle = cells.has(i) ? css('--ink') : css('--rule'); g.globalAlpha = cells.has(i) ? 0.85 : 1; g.fillRect(x0 + cx * W / 8 + 2, y0 + cy * H / 4 + 2, W / 8 - 4, H / 4 - 4); }
-        g.globalAlpha = 1;
-        for (const p of ctx.S?.touches || []) { g.fillStyle = css('--signal'); g.beginPath(); g.arc(x0 + p.x / TW * W, y0 + p.y / TH * H, 16, 0, 7); g.fill(); }
-        g.fillStyle = css('--ink-2'); g.fillText(two ? t('step.touchpad.two') : t('step.touchpad.twoPending'), 520, 490);
+      this.draw = (g, w, h) => {
+        const W = Math.min(w - 4, (h - 4) * TW / TH), H = W * TH / TW, x0 = (w - W) / 2, y0 = 2;
+        for (let i = 0; i < 32; i++) {
+          const x = x0 + i % 8 * W / 8 + 1.5, y = y0 + Math.floor(i / 8) * H / 4 + 1.5, cw = W / 8 - 3, ch = H / 4 - 3;
+          if (cells.has(i)) { g.fillStyle = css('--ink'); g.fillRect(x, y, cw, ch); } else { g.strokeStyle = css('--ink-2'); g.lineWidth = 1; g.strokeRect(x, y, cw, ch); }
+        }
+        for (const p of ctx.S?.touches || []) dot(g, x0 + p.x / TW * W, y0 + p.y / TH * H, 9);
       };
       ui.std();
       ctx.onReport = s => {
@@ -267,10 +285,10 @@ export const STEPS = [
     enter() {
       if (!ctx.S?.full) { T('gyro', 'na', L('val.unavailable'), L('det.noFullMode')); return next(); }
       ctx.pad?.setImu(true);
-      ui.actions([[t('act.recenter'), () => ctx.pad?.recenter()]]);
       const peak = [0, 0, 0];
       const names = [t('step.motion.pitch'), t('step.motion.yaw'), t('step.motion.roll')];
       this.finish = () => {
+        if (Math.max(...peak) < LIMITS.gyroMotion.warn) return T('gyro', 'na', L('val.notTested'), L('det.noInput'));
         const lo = Math.min(...peak), motion = gradeHigh(lo, LIMITS.gyroMotion);
         const rest = ctx.cur.raw.gyroRest?.status || 'na';
         T('gyro', rest === 'na' ? motion : worst(motion, rest), `${peak.map(v => num(v)).join(' / ')} °/s`,
@@ -281,7 +299,7 @@ export const STEPS = [
         s.gyro.forEach((v, i) => peak[i] = Math.max(peak[i], Math.abs(v)));
         const ok = peak.filter(p => p >= LIMITS.gyroMotion.pass).length;
         ui.hero(`${ok}<span class="of">/3</span>`);
-        ui.status(names.map((n, i) => `${n} <b>${peak[i] >= LIMITS.gyroMotion.pass ? '✓' : num(peak[i])}</b>`).join(' · '));
+        ui.status(meters(names.map((name, i) => ({ name, v: peak[i], max: LIMITS.gyroMotion.pass * 1.25, target: LIMITS.gyroMotion.pass, ok: peak[i] >= LIMITS.gyroMotion.pass, text: peak[i] >= LIMITS.gyroMotion.pass ? '✓' : '' }))));
         if (ok === 3) { ctx.onReport = null; this.finish(); later(next, 500); }
       };
     },
@@ -291,7 +309,7 @@ export const STEPS = [
       const tok = stepToken();
       const run = async side => {
         const sideTxt = t(side === 'l' ? 'step.rumble.left' : 'step.rumble.right');
-        ui.instr(t('step.rumble.running', { side: sideTxt }));
+        ui.instr(t('step.rumble.running', { side: sideTxt })); ui.say(sideTxt); ui.actions([]);
         ctx.pad?.setShake(side === 'l' ? 1.2 : 0.6);
         ctx.pad?.setCallouts([{ anchor: 'body', text: `${side === 'l' ? 'L' : 'R'} 160/255` }]);
         await setOutput(side === 'l' ? 160 : 0, side === 'r' ? 160 : 0, ctx.led).catch(() => {});
@@ -299,7 +317,7 @@ export const STEPS = [
         await setOutput(0, 0, ctx.led).catch(() => {});
         ctx.pad?.setShake(0);
         if (!alive(tok)) return false;
-        ui.instr(t('step.rumble.ask', { side: sideTxt }));
+        ui.instr(t('step.rumble.ask', { side: sideTxt })); ui.say($('#instr').textContent);
         return new Promise(res => {
           ui.actions([[t('act.yesFelt'), () => res(true), true], [t('act.no'), () => res(false)], [t('act.repeat'), () => res(null)], [t('act.skip'), skip]]);
           ask(res);
@@ -318,8 +336,9 @@ export const STEPS = [
   { id: 'lightbar', camera: 'rear', keys: ['lightbar'],
     enter() {
       const colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]];
+      const names = t('step.lightbar.colors').split('|');
       let i = 0;
-      const tick = () => { const c = colors[i++ % 4]; setOutput(0, 0, c).catch(() => {}); ctx.pad?.update(ctx.S, c, doneButtons); };
+      const tick = () => { const n = i++ % 4, c = colors[n]; ui.hero(`<span class="swatch" style="background:rgb(${c})"></span>${names[n]}`); setOutput(0, 0, c).catch(() => {}); ctx.pad?.update(ctx.S, c, doneButtons); };
       tick(); this.timer = setInterval(tick, 800);
       const done = ok => { T('lightbar', ok ? 'pass' : 'fail', L(ok ? 'val.ok' : 'val.fault'), L('det.userConfirmed')); next(); };
       ui.actions([[t('act.yesMatches'), () => done(true), true], [t('act.no'), () => done(false)], [t('act.skip'), skip]]);
@@ -327,17 +346,18 @@ export const STEPS = [
     },
     leave() { clearInterval(this.timer); setOutput(0, 0, [0, 0, 40]).catch(() => {}); },
   },
-  { id: 'btConnect', camera: 'idle', keys: ['bt'],
+  { id: 'btConnect', camera: 'idle', keys: ['bt'], needsPad: false,
     enter() {
       evalUsb();
       ctx.link = null;
-      ui.status(ctx.hid.dev ? t('step.btConnect.waitUnplug') : t('step.btConnect.unplugged'));
-      this.onDisconnect = () => ui.status(t('step.btConnect.unplugged'));
+      const help = m => ui.status(`<p><b>${m}</b></p><p class="small">${t('step.btConnect.first')}</p><p class="small">${t('step.btConnect.unlink')}</p>`);
+      help(t(ctx.hid.dev && ctx.transport === 'usb' ? 'step.btConnect.waitUnplug' : 'step.btConnect.unplugged'));
+      this.onDisconnect = () => help(t('step.btConnect.unplugged'));
       ui.actions([[t('act.connectBt'), async () => {
         const tok = stepToken();
         if (!(await connect()) || !alive(tok)) return;
-        if (ctx.transport === 'usb') { ui.status(t('step.btConnect.stillUsb')); return; }
-        if (ctx.cur.identity.pid && ctx.hid.dev.productId.toString(16).toUpperCase().padStart(4, '0') !== ctx.cur.identity.pid) { banner(t('err.otherController', { name: esc(ctx.cur.label) })); return; }
+        if (ctx.transport === 'usb') { help(t('step.btConnect.stillUsb')); return; }
+        if (!samePad()) return;
         // ponytail: the MAC is unreadable over Bluetooth, so a same-model second controller can't be told apart here
         resetLink();
         if (ctx.transport === 'bt-basic') await dev().enableFullBluetooth(ctx.hid, () => ctx.transport);
@@ -348,28 +368,19 @@ export const STEPS = [
       }, true], [t('act.skipBt'), skip]]);
     },
   },
-  { id: 'btStable', camera: 'idle', keys: ['bt'],
+  { id: 'btStable', camera: 'idle', keys: ['bt'], needsPad: false,
     enter() {
-      if (ctx.cur.tests.bt) return next(); // Bluetooth was skipped
+      if (!ctx.hid.dev || !ctx.transport?.startsWith('bt')) return ctx.manual ? go(ctx.stepIdx - 1) : next(); // no Bluetooth link to measure
       const t0 = performance.now();
       resetLink();
       this.onDisconnect = () => { evalBt(true); banner(t('err.btDropped')); next(); };
-      this.finish = () => evalBt(false);
-      ui.std();
-      this.draw = g => {
-        clear(g);
-        const l = ctx.link; if (!l) return;
-        const el = (performance.now() - t0) / 1000;
-        g.fillStyle = css('--rule'); g.fillRect(140, 60, 760, 6);
-        g.fillStyle = css('--signal'); g.fillRect(140, 60, 760 * Math.min(1, el / 20), 6);
-        g.fillStyle = css('--ink-2'); g.font = `500 26px ${FONT}`;
-        g.fillText(t('step.btStable.drops', { n: l.drops, gap: num(l.maxGap) }), 520, 200);
-        g.fillText(l.saw11 ? t('step.btStable.full') : t('step.btStable.basic'), 520, 260);
-      };
-      ctx.onReport = () => {
-        const l = ctx.link; if (!l || l.n < 2) return;
+      ui.actions([[t('act.skip'), skip]]);
+      this.paint = () => {
+        const l = ctx.link, el = (performance.now() - t0) / 1000;
+        if (!l || l.n < 2) return;
         const hz = l.n / Math.max(0.001, (l.last - l.t0) / 1000);
-        ui.hero(`${num(hz)}<span class="of"> Hz</span>`);
+        ui.hero(`${Math.max(0, Math.ceil(20 - el))}<span class="of"> s</span>`);
+        ui.status(`${num(hz)} Hz · ${t('step.btStable.drops', { n: l.drops, gap: num(l.maxGap) })}<br><span class="small">${t(l.saw11 ? 'step.btStable.full' : 'step.btStable.basic')}</span>`);
         ctx.pad?.setCallouts([{ anchor: 'lightbar', text: `${num(hz)} Hz` }]);
       };
       this.timer = setInterval(() => { if (performance.now() - t0 >= 20000) { clearInterval(this.timer); evalBt(false); next(); } }, 250);

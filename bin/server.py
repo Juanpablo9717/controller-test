@@ -30,6 +30,12 @@ def write_atomic(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
+def read_history() -> list:
+    if not HISTORY.exists():
+        return []
+    return [json.loads(line) for line in HISTORY.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(APP), **kwargs)
@@ -51,6 +57,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"error": "forbidden host"}, 403)
         if self.path == "/api/registry":
             return self.send_json(json.loads(REGISTRY.read_text(encoding="utf-8")) if REGISTRY.exists() else {})
+        if self.path == "/api/history":
+            return self.send_json(read_history())
         return super().do_GET()
 
     def do_POST(self):
@@ -76,6 +84,10 @@ class Handler(SimpleHTTPRequestHandler):
         elif self.path == "/api/log" and isinstance(data, dict):
             with HISTORY.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(data, ensure_ascii=False) + "\n")
+        elif self.path == "/api/forget" and isinstance(data, dict) and (data.get("all") is True or data.get("mac") or data.get("date")):
+            key = "date" if data.get("date") else "mac"
+            keep = [] if data.get("all") is True else [r for r in read_history() if r.get(key) != data[key]]
+            write_atomic(HISTORY, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep))
         elif self.path == "/api/summary" and isinstance(data, dict) and isinstance(data.get("markdown"), str):
             write_atomic(SUMMARY, data["markdown"])
         else:
