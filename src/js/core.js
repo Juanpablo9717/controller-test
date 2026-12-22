@@ -45,11 +45,12 @@ export const ctx = {
   pad: null, onReport: null, step: null, stepIdx: -1, queue: null, steps: [],
   manual: false,  // steps picked by hand: results wait for the user instead of advancing
   target: null,   // step to open once a controller is connected and identified
+  demo: false,    // simulated controller: nothing is saved or counted, and there is no Bluetooth part
   result: false,  // the current step is over and its result is on screen
   hooks: { finish: () => {}, render: () => {}, result: () => {} },
 };
 
-export const save = () => { if (!lsSet('ct-session', ctx.session)) warnStorage(); };
+export const save = () => { if (!ctx.demo && !lsSet('ct-session', ctx.session)) warnStorage(); };
 let storageWarned = false;
 function warnStorage() { if (!storageWarned) { storageWarned = true; banner(t('err.storage')); } }
 
@@ -132,7 +133,7 @@ export function jump(i) { ctx.manual = true; ctx.queue = null; ctx.target = null
 export function continueAll() {
   const missing = new Set(missingTests(ctx.cur, true));
   ctx.manual = false; ctx.target = null;
-  ctx.queue = ctx.steps.map((_, i) => i).filter(i => (ctx.steps[i].keys || []).some(k => missing.has(k)));
+  ctx.queue = ctx.steps.map((_, i) => i).filter(i => i <= lastStep() && (ctx.steps[i].keys || []).some(k => missing.has(k)));
   advance();
 }
 
@@ -166,10 +167,11 @@ export function next() {
   // Guided: a pass moves on by itself; anything to look at waits.
   if (!ctx.manual && s.keys.every(k => !['warn', 'fail'].includes(ctx.cur.tests[k]?.status))) later(advance, 2000);
 }
+export const lastStep = () => ctx.demo ? ctx.steps.findIndex(s => s.id === 'lightbar') : ctx.steps.length - 1;
 export function advance() {
   if (ctx.target != null && ctx.step?.id === 'identity') { const i = ctx.target; ctx.target = null; return go(i); }
   if (ctx.queue) return ctx.queue.length ? go(ctx.queue.shift()) : ctx.hooks.finish();
-  if (ctx.stepIdx < ctx.steps.length - 1) go(ctx.stepIdx + 1); else ctx.hooks.finish();
+  if (ctx.stepIdx < lastStep()) go(ctx.stepIdx + 1); else ctx.hooks.finish();
 }
 export function skip() {
   for (const k of ctx.step?.keys || []) if (!ctx.cur.tests[k]) T(k, 'na', L('val.notTested'), L('det.skipped'));
@@ -245,7 +247,7 @@ document.addEventListener('keydown', e => {
   // Enter on a focused button is that button's own click.
   if (e.key === 'Enter' && e.target.closest?.('button, a, summary')) return;
   if (e.key === 'ArrowLeft' && ctx.stepIdx > 0) jump(ctx.stepIdx - 1);
-  else if (e.key === 'ArrowRight' && ctx.stepIdx < ctx.steps.length - 1) jump(ctx.stepIdx + 1);
+  else if (e.key === 'ArrowRight' && ctx.stepIdx < lastStep()) jump(ctx.stepIdx + 1);
   else if (e.key === 'Enter' && answer) { const a = answer; answer = null; a.fn(true); }
   else if (e.key === 'Escape' && answer) { const a = answer; answer = null; a.fn(false); }
 });
@@ -254,6 +256,7 @@ document.addEventListener('keydown', e => {
 const LINUX_RULE = 'KERNEL=="hidraw*", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="05c4|09cc|0ba0", MODE="0660", TAG+="uaccess"\nKERNEL=="hidraw*", KERNELS=="*054C:05C4*", MODE="0660", TAG+="uaccess"\nKERNEL=="hidraw*", KERNELS=="*054C:09CC*", MODE="0660", TAG+="uaccess"';
 
 export async function connect() {
+  if (ctx.demo) return true;
   if (!Hid.supported()) { banner(t('err.noWebhid')); return false; }
   const res = await ctx.hid.request(ctx.device.filters);
   if (res.error) {

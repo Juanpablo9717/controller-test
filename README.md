@@ -36,6 +36,7 @@ src/i18n/en.json      English (default); es.json Spanish. Same keys, build fails
 src/js/app.js         boot, views, compatibility screens, basic mode
 src/js/core.js        state, limits, step runner, connection, storage
 src/js/steps.js       the tests: run in order, or opened one by one from the list
+src/js/demo.js        simulated controller behind "See a demo"
 src/js/report.js      grading, verdict, report, exports
 src/js/hid.js         WebHID wrapper (read-only by construction)
 src/js/devices/ds4.js DualShock 4 protocol: parsing, identity, output

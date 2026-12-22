@@ -271,7 +271,7 @@
   "verdict.fail": "Tiene fallas",
   "verdict.na": "Incompleto",
   "verdict.why.fail": "Falla en: {list}",
-  "verdict.why.incomplete": "Faltan {n} pruebas clave. Tus resultados hasta ahora están guardados.",
+  "verdict.why.incomplete": "Faltan {n} pruebas clave.",
   "verdict.why.wear": "Desgaste o desviación: {list}",
   "verdict.why.minor": "Fallas menores: {list}",
   "verdict.why.fake": "Posible imitación",
@@ -405,5 +405,11 @@
   "act.continueAll": "Seguir prueba completa",
   "rail.connection": "Conexión",
   "rail.bluetooth": "Bluetooth",
-  "rail.connected": "conectado"
+  "rail.connected": "conectado",
+  "cta.demo": "Ver demo",
+  "demo.name": "Control de demo",
+  "demo.note": "<b>Demo</b> · control simulado. No se guarda nada.",
+  "demo.real": "Probar un control real",
+  "demo.identity": "Un control simulado: presiona, se mueve y responde solo.",
+  "verdict.why.saved": "Tus resultados hasta ahora están guardados."
 }

@@ -1,7 +1,7 @@
 // Entry point: boot, views, compatibility screens, basic (Gamepad API) mode, 3D/2D pad.
-import { $, $$, esc, environment, lsGet, lsSet } from './util.js';
+import { $, $$, esc, environment, lsGet, lsSet, sleep } from './util.js';
 import { t, num } from './i18n.js';
-import { ctx, txt, go, save, stopRun, loadRegistry, missingTests, doneButtons, resetLink, banner, ui, jump, advance, continueAll, sure } from './core.js';
+import { ctx, txt, go, save, stopRun, loadRegistry, missingTests, doneButtons, resetLink, banner, ui, jump, advance, continueAll, lastStep, hideBanner, sure } from './core.js';
 import { STEPS } from './steps.js';
 import { finishController, showReport, showCompare, showMine, badge, shape } from './report.js';
 import { createPad2D } from './pad2d.js';
@@ -15,6 +15,7 @@ ctx.device.selfTest();
 // ---- Views: home | run | report | mine | compare | multi | basic ----
 function view(name) {
   if (name !== 'multi') stopMulti();
+  if (!['run', 'report'].includes(name)) endDemo();
   document.body.dataset.view = name;
   $('#landing').hidden = name !== 'home';
   $('#run').hidden = name !== 'run';
@@ -42,7 +43,7 @@ function railState(ids) {
   return SEVERITY.findLast(s => got.includes(s)) || '';
 }
 function renderRail(i) {
-  $('#rail ol').innerHTML = RAIL.map(([key, ...ids]) => {
+  $('#rail ol').innerHTML = RAIL.filter(r => !ctx.demo || r[1] !== 'btConnect').map(([key, ...ids]) => {
     const cur = i >= 0 && ids.includes(STEPS[i].id), st = railState(ids);
     return `<li><button data-step="${ids[0]}"${cur ? ' aria-current="step"' : ''}><span>${t(key || `step.${ids[0]}.title`)}</span>${st ? shape(st) : ''}<span class="sr">${st ? t(ids[0] === 'usb' ? 'rail.connected' : 'st.' + st) : t('run.state.todo')}</span></button></li>`;
   }).join('');
@@ -51,7 +52,7 @@ function renderRail(i) {
   const ol = $('#rail ol'), c = $('#rail [aria-current]'); if (c) ol.scrollLeft = c.offsetLeft - (ol.clientWidth - c.offsetWidth) / 2;
   const some = Object.values(ctx.cur?.tests || {}).some(x => x.status !== 'na');
   $('#railReport').hidden = i < 0 || !some;
-  $('#railAll').hidden = i < 0 || !ctx.manual || !missingTests(ctx.cur, true).length;
+  $('#railAll').hidden = i < 0 || !ctx.manual || !missingTests(ctx.cur, true).some(k => STEPS.some((s, j) => j <= lastStep() && s.keys?.includes(k)));
 }
 
 function renderStep(step, i) {
@@ -75,18 +76,35 @@ function renderResult(step) {
   ui.hero(badge(st)); ui.instr(line); ui.say(`${t('st.' + st)}. ${line}`);
   ui.status(`<dl class="result">${got.map(k => { const x = ctx.cur.tests[k]; return `<dt>${got.length > 1 ? shape(x.status) : ''}${t('test.' + k)}</dt><dd class="num">${esc(txt(x.value))}</dd>${x.detail && st !== 'pass' && x.status !== 'pass' ? `<dd class="small">${esc(txt(x.detail))}</dd>` : ''}`; }).join('')}</dl>`);
   $('#cv').hidden = true;
-  const last = ctx.stepIdx === STEPS.length - 1 || (ctx.queue && !ctx.queue.length), again = ctx.stepIdx, manual = ctx.manual, queue = ctx.queue;
+  const last = ctx.stepIdx === lastStep() || (ctx.queue && !ctx.queue.length), again = ctx.stepIdx, manual = ctx.manual, queue = ctx.queue;
   ui.actions([[t(last ? 'act.report' : 'act.nextStep'), advance, true], [t('act.again'), () => { go(again); ctx.manual = manual; ctx.queue = queue; renderRail(again); }]]);
 }
 
 async function start() {
-  if (ctx.step && !(await sure(t('confirm.abandon'), t('act.leave'), false))) return;
-  stopRun();
+  if (ctx.step && !ctx.demo && !(await sure(t('confirm.abandon'), t('act.leave'), false))) return;
+  stopRun(); endDemo();
   ctx.queue = null; ctx.manual = false;
   ctx.cur = { label: t('common.controllerN', { n: ctx.session.length + 1 }), identity: {}, tests: {}, evidence: {}, raw: {} };
   ctx.session = [...ctx.session.filter(c => c.cls).slice(-19), ctx.cur]; // ponytail: last 20 results per browser session
   save();
   go(0);
+}
+
+// The demo runs the real tests on a simulated controller, outside the saved session.
+let demo = null;
+async function startDemo() {
+  demo = await import('./demo.js');
+  await demo.plugIn();
+  ctx.demo = true; ctx.queue = null; ctx.manual = false;
+  ctx.cur = { label: t('demo.name'), identity: {}, tests: {}, evidence: {}, raw: {} };
+  while (!ctx.S) await sleep(20); // the first report tells the connection type
+  resetLink();
+  banner(t('demo.note'), [[t('demo.real'), start]]);
+  go(STEPS.findIndex(s => s.id === 'identity'));
+}
+function endDemo() {
+  if (!ctx.demo) return;
+  demo.unplug(); ctx.demo = false; ctx.cur = null; hideBanner();
 }
 
 // Re-runs only the steps whose tests ended as "not tested", keeping every other result.
@@ -104,7 +122,7 @@ function resume(c) {
 
 // Leaving a running test asks first; then the new view opens.
 const leaveFor = open => async () => {
-  if (ctx.step && !(await sure(t('confirm.abandon'), t('act.leave'), false))) return;
+  if (ctx.step && !ctx.demo && !(await sure(t('confirm.abandon'), t('act.leave'), false))) return;
   stopRun(); open();
 };
 const home = leaveFor(() => view('home'));
@@ -235,6 +253,7 @@ async function stats() {
 // ---- Boot ----
 $('#start').onclick = start;
 $('#navTest').onclick = () => (ctx.step ? null : start());
+$('#demo').onclick = startDemo;
 $('#navMine').onclick = leaveFor(showMine);
 $('#navCompare').onclick = leaveFor(showCompare);
 // The list of tests is the picker: open the run with nothing started but the first buttons test.
@@ -251,7 +270,7 @@ loadRegistry();
 requestAnimationFrame(() => setTimeout(mountPad, 0)); // after first paint
 requestAnimationFrame(frame);
 stats();
-window.addEventListener('beforeunload', e => { if (ctx.step) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (ctx.step && !ctx.demo) { e.preventDefault(); e.returnValue = ''; } });
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
   navigator.serviceWorker?.register(document.documentElement.dataset.base + 'sw.js').catch(() => {});
 }

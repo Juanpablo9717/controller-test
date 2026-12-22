@@ -271,7 +271,7 @@
   "verdict.fail": "Has faults",
   "verdict.na": "Incomplete",
   "verdict.why.fail": "Fault in: {list}",
-  "verdict.why.incomplete": "{n} key tests missing. Your results so far are saved.",
+  "verdict.why.incomplete": "{n} key tests missing.",
   "verdict.why.wear": "Wear or offset: {list}",
   "verdict.why.minor": "Minor faults: {list}",
   "verdict.why.fake": "Possible imitation",
@@ -405,5 +405,11 @@
   "act.continueAll": "Continue full test",
   "rail.connection": "Connection",
   "rail.bluetooth": "Bluetooth",
-  "rail.connected": "connected"
+  "rail.connected": "connected",
+  "cta.demo": "See a demo",
+  "demo.name": "Demo controller",
+  "demo.note": "<b>Demo</b> · simulated controller. Nothing is saved.",
+  "demo.real": "Test a real controller",
+  "demo.identity": "A simulated controller: it presses, moves and answers by itself.",
+  "verdict.why.saved": "Your results so far are saved."
 }

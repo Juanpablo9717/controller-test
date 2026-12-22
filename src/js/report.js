@@ -49,6 +49,7 @@ export function evidenceLevel(c) {
   return { lvl: 'unknown', cls: 'na' };
 }
 
+const incomplete = n => t('verdict.why.incomplete', { n }) + (ctx.demo ? '' : ' ' + t('verdict.why.saved'));
 // Returns { cls, title, why } rendered in the current language.
 export function verdict(c) {
   const of = tier => TESTS.filter(x => x[1] === tier).map(([k]) => ({ k, ...(c.tests[k] || { status: 'na' }) }));
@@ -56,8 +57,8 @@ export function verdict(c) {
   const list = a => a.map(x => `${testName(x.k)} (${txt(x.value)})`).join('; ');
   const cf = crit.filter(x => x.status === 'fail'), cw = crit.filter(x => x.status === 'warn'), cn = crit.filter(x => x.status === 'na');
   const sf = sec.filter(x => x.status === 'fail'), ev = evidenceLevel(c);
-  if (cf.length) return { cls: 'fail', why: t('verdict.why.fail', { list: list(cf) }) + (cn.length >= 2 ? '. ' + t('verdict.why.incomplete', { n: cn.length }) : '') };
-  if (cn.length >= 2) return { cls: 'na', why: t('verdict.why.incomplete', { n: cn.length }) };
+  if (cf.length) return { cls: 'fail', why: t('verdict.why.fail', { list: list(cf) }) + (cn.length >= 2 ? '. ' + incomplete(cn.length) : '') };
+  if (cn.length >= 2) return { cls: 'na', why: incomplete(cn.length) };
   if (cw.length || sf.length || ev.lvl === 'high') return { cls: 'warn', why: [cw.length && t('verdict.why.wear', { list: list(cw) }), sf.length && t('verdict.why.minor', { list: list(sf) }), ev.lvl === 'high' && t('verdict.why.fake')].filter(Boolean).join(' · ') };
   const untested = [...cn, ...sec.filter(x => x.status === 'na')].map(x => testName(x.k));
   return { cls: 'pass', why: t('verdict.why.pass') + (untested.length ? ' ' + t('verdict.why.untested', { list: untested.join(', ') }) : '') };
@@ -82,6 +83,7 @@ export function finishController() {
 }
 
 async function record(c, previous) {
+  if (ctx.demo) return;
   if (previous) await forget({ date: previous });
   const rec = { date: c.date, label: c.label, mac: c.identity.mac || null, identity: c.identity, cls: c.cls, auth: evidenceLevel(c).lvl, tests: c.tests, evidence: c.evidence };
   saveLog(rec);
@@ -129,12 +131,12 @@ export function showReport(c) {
       <p class="meta"><input id="lbl" class="input inline" value="${esc(c.label)}" aria-label="${esc(t('report.name'))}"> · ${esc(t(id.modelKey || 'ds4.model.unknown'))}${id.mac ? ' · …' + esc(id.mac.slice(-5)) : ''} · ${esc(fmtDate(c.date))}</p>
     </header>
     <div class="actions noprint">
-      ${miss ? `<button class="btn primary" id="rResume">${t('act.resume', { n: miss })}</button>` : ''}
+      ${ctx.demo ? `<button class="btn primary" id="rNext">${t('demo.real')}</button>` : `${miss ? `<button class="btn primary" id="rResume">${t('act.resume', { n: miss })}</button>` : ''}
       <button class="btn ${miss ? '' : 'primary'}" id="rNext">${t('act.testAnother')}</button>
       <button class="btn" id="rCompare">${t('act.compare')}</button>
       <button class="btn" onclick="print()">${t('act.print')}</button>
       <button class="btn" id="rExport">${t('act.exportSummary')}</button>
-      <button class="btn danger" id="rDelete">${t('act.delete')}</button>
+      <button class="btn danger" id="rDelete">${t('act.delete')}</button>`}
     </div>
     ${issues.length ? `<section><h2>${t('report.issues')}</h2><table class="tbl">${issues.map(row).join('')}</table></section>` : ''}
     <section><h2>${t('report.components')}</h2><table class="tbl">
@@ -153,13 +155,14 @@ export function showReport(c) {
       ${id.noteKey ? `<dt>${t('field.note')}</dt><dd>${t(id.noteKey)}</dd>` : ''}</dl></section>
     <section><h2>${t('report.manual')}</h2><ul class="list">${t('report.manualList').split('|').map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>
 `;
+  $('#rNext').onclick = () => ctx.hooks.start();
   $('#lbl').onchange = e => {
     c.label = e.target.value.trim() || c.label; save();
     const r = c.identity.mac && ctx.registry[c.identity.mac];
     if (r) { r.alias = c.label; saveRegistry(); saveSummary(summaryMarkdown()); }
   };
+  if (ctx.demo) return $('#panel').focus({ preventScroll: true });
   $('#rDelete').onclick = () => remove({ date: c.date }, t('confirm.deleteTest', { date: fmtDate(c.date) }), t('act.delete'), showMine);
-  $('#rNext').onclick = () => ctx.hooks.start();
   $('#rResume')?.addEventListener('click', () => ctx.hooks.resume(c));
   $('#rCompare').onclick = showCompare;
   $('#rExport').onclick = exportSummary;

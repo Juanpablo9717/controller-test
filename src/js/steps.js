@@ -87,7 +87,8 @@ export const STEPS = [
         <dt>${t('field.mac')}</dt><dd>${esc(id.mac || na)}</dd>
         <dt>${t('field.battery')}</dt><dd>${bat ? `${bat.pct ?? '?'} % · ${t(bat.key)}` : na}</dd></dl>`);
       const known = id.mac && ctx.registry[id.mac];
-      if (known) {
+      if (ctx.demo) ui.instr(t('demo.identity'));
+      else if (known) {
         ctx.cur.label = known.alias;
         ui.hero(esc(known.alias));
         ui.instr(t('step.identity.known', { n: known.count || 0 }));

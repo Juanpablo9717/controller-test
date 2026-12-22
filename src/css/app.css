@@ -79,6 +79,7 @@ pre.code { background: var(--raise); border: 1px solid var(--rule); padding: 14p
 .btn.primary:hover { background: color-mix(in srgb, var(--ink) 85%, var(--signal)); }
 .btn.big { font-size: clamp(1rem, 0.95rem + 0.25vw, 1.25rem); min-height: clamp(52px, 3vw + 36px, 64px); padding: 0 clamp(24px, 1.5vw + 12px, 36px); }
 .btn.ghost { border-color: transparent; color: var(--ink-2); }
+#demo { padding-inline: 4px; color: var(--ink); text-decoration: underline; text-underline-offset: 0.25em; text-decoration-thickness: 1px; }
 .btn.ghost:hover { color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: clamp(20px, 2vw, 32px) 0; }
 .input { display: block; width: 100%; margin-top: 8px; font: inherit; font-size: max(16px, var(--t-base)); min-height: 44px; padding: 8px 12px; border: 1px solid var(--ink-2); border-radius: 3px; background: var(--raise); color: var(--ink); }
