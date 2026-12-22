@@ -6,6 +6,7 @@ import { t } from './i18n.js';
 import { Hid } from './hid.js';
 import { ctx, LIMITS } from './core.js';
 import { badge, showTechnical, batteryText } from './report.js';
+import { confirmedText, remember } from './inspect.js';
 
 const COLORS = [[0, 64, 255], [255, 0, 32], [0, 200, 40], [255, 40, 160], [255, 160, 0], [0, 200, 200]];
 const REST = 90; // samples (~0.4-1.5 s) of a hands-off stick used for the drift estimate
@@ -73,7 +74,7 @@ async function add(device) {
   if (c.transport === 'bt-basic') await ctx.device.enableFullBluetooth(hid, () => c.transport);
   c.cal = await ctx.device.readCalibration(hid, c.transport);
   c.id = (await ctx.device.identity(hid, device, c.transport, c.cal)).fields;
-  if (c.id.mac) { c.mac = c.id.mac; c.name = ctx.registry[c.mac]?.alias || c.name; }
+  if (c.id.mac) { c.mac = c.id.mac; c.name = ctx.registry[c.mac]?.alias || c.name; remember(c.id); }
   if (!active || !cards.includes(c)) return; // left or unplugged while reading
   ctx.device.output(hid, c.transport, 0, 0, c.color).catch(() => {});
   renderCard(c);
@@ -81,12 +82,13 @@ async function add(device) {
 
 const renderEmpty = () => { const e = $('#mEmpty'); if (e) e.hidden = cards.length > 0; };
 
+const boardText = c => esc(confirmedText(ctx.registry[c.mac]?.opened, c.id.hw) || (c.id.board ? t('tech.short', { board: c.id.board }) : ''));
 function renderCard(c) {
   const btns = ctx.device.buttons.map(b => `<li data-b="${b.id}">${esc(t(b.labelKey))}</li>`).join('');
   c.el.innerHTML = `<header><span class="sw" aria-hidden="true"></span><h3>${esc(c.name)}</h3>
       <button class="btn small noprint" data-act="id">${t('multi.identify')}</button></header>
     <p class="small meta" data-k="meta"></p>
-    <p class="small meta tline"><span>${c.id?.hw ? `${t('field.hw')} ${esc(c.id.hw)}${c.id.board ? ` · ${t('tech.short', { board: c.id.board })}` : ''}` : ''}</span><button class="link" data-act="tech"${c.id ? '' : ' disabled'}>${t('tech.title')}</button></p>
+    <p class="small meta tline"><span>${c.id?.hw ? `${t('field.hw')} ${esc(c.id.hw)}${boardText(c) ? ` · ${boardText(c)}` : ''}` : ''}</span><button class="link" data-act="tech"${c.id ? '' : ' disabled'}>${t('tech.title')}</button></p>
     <div class="mrow"><figure><canvas width="160" height="160" data-k="lc"></canvas><figcaption data-k="ld"></figcaption></figure>
       <figure><canvas width="160" height="160" data-k="rc"></canvas><figcaption data-k="rd"></figcaption></figure></div>
     <div class="mtrig"><span>L2</span><i><b data-k="l2"></b></i><span class="num" data-k="l2v"></span><span>R2</span><i><b data-k="r2"></b></i><span class="num" data-k="r2v"></span></div>
@@ -96,7 +98,7 @@ function renderCard(c) {
   c.q = k => c.el.querySelector(`[data-k="${k}"]`);
   c.el.querySelector('[data-act="tech"]').onclick = () => {
     const b = ctx.device.battery(c.s);
-    showTechnical(c.name, c.id, [[t('field.battery'), b && batteryText(b)]]);
+    showTechnical(c.name, c.id, [[t('field.battery'), b && batteryText(b)]], () => { c.name = ctx.registry[c.mac]?.alias || c.name; renderCard(c); });
   };
   c.el.querySelector('[data-act="id"]').onclick = async () => {
     const off = () => ctx.device.output(c.hid, c.transport, 0, 0, c.color).catch(() => {});

@@ -1,8 +1,9 @@
 // Grading, verdict, report / comparison / "my controllers" rendering and exports.
 import { $, $$, esc, gradeLow, gradeHigh, worst, downloadFile, environment } from './util.js';
 import { t, num, fmtDate } from './i18n.js';
-import { ctx, LIMITS, TESTS, T, E, L, txt, missingTests, save, saveLog, saveRegistry, saveSummary, history, forget, sure, toast, copyText, setOutput, stopRun } from './core.js';
+import { ctx, LIMITS, TESTS, T, E, L, txt, missingTests, save, saveLog, saveRegistry, saveSummary, history, forget, restore, sure, toast, copyText, setOutput, stopRun } from './core.js';
 import { beaconTest } from './metrics.js';
+import { openedHtml, bindOpened, confirmedText, readBackup, openGuide } from './inspect.js';
 
 // Shapes carry state together with the word, never colour alone.
 const SHAPE = {
@@ -125,29 +126,36 @@ export function technicalHtml(id, live = []) {
   const row = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : '', est = ctx.device.boardEstimate(id), or = a => a.join(' / ');
   const read = [
     [t('field.model'), esc(t(id.modelKey || 'ds4.model.unknown'))], [t('field.usbName'), esc(id.product)], ['VID:PID', id.vid && `${esc(id.vid)}:${esc(id.pid)}`],
-    [t('field.connection'), id.transport && t('transport.' + id.transport)], ...live,
+    [t('field.connection'), id.transport && esc(t('transport.' + id.transport))], ...live,
     [t('field.hw'), esc(id.hw)], [t('field.fw'), id.fw && esc(id.fw) + (id.series ? ` · ${t('field.series')} ${esc(id.series)}` : '')],
     [t('field.built'), esc(((id.buildDate || '') + ' ' + (id.buildTime || '')).trim())], ['PCBA', esc(id.pcba)],
-    [t('field.mac'), esc(id.mac)], [t('field.hostMac'), esc(id.hostMac)], [t('field.note'), id.noteKey && t(id.noteKey)],
+    [t('field.mac'), esc(id.mac)], [t('field.hostMac'), esc(id.hostMac)], [t('field.note'), id.noteKey && esc(t(id.noteKey))],
   ].map(([k, v]) => row(k, v)).join('');
   const film = !est ? '' : est.film ? `<b>${or(est.film)}</b><div class="small">${t('tech.film.note')}</div>` : t(est.sure === 'conflict' ? 'tech.film.conflict' : est.also.length ? 'tech.film.split' : 'tech.film.weak', { board: est.board, also: or(est.also) });
   const guess = !id.hw ? '' : `<h3>${t('tech.estimated')}</h3><dl class="kv">${row(t('field.board'), est
     ? `<b>${est.board}</b><div class="small">${est.fromFw ? t('tech.board.fromFw', { hw: esc(id.hw), fw: esc(id.fw) }) : t('tech.board.from', { hw: esc(id.hw) })} ${t(est.fromFw ? 'tech.sure.fw' : 'tech.sure.' + est.sure)}${est.also.length ? ' ' + t('tech.board.also', { also: or(est.also) }) : ''}</div>`
     : t('tech.board.none', { hw: esc(id.hw) }))}${row(t('tech.film'), film)}</dl>`;
-  return `<div class="tech"><h3>${t('tech.read')}</h3><dl class="kv">${read}</dl>${id.hw ? guess : `<p>${t('tech.unavailable')}</p>`}
+  const done = ctx.registry[id.mac]?.opened, settled = done?.jds && confirmedText(done, id.hw);
+  return `<div class="tech"><section class="opened"><h3>${t('open.title')}</h3>${openedHtml(id)}</section><h3>${t('tech.read')}</h3><dl class="kv">${read}</dl>${id.hw ? guess : `<p>${t('tech.unavailable')}</p>`}
     <h3>${t('tech.unreadable')}</h3><dl class="kv">${row(t('tech.charge'), t('tech.charge.text'))}${row(t('field.serial'), t('field.serialNote'))}</dl>
-    <p class="before"><b>${t('tech.before')}</b> ${t('tech.before.text')}</p>${id.pid === '09CC' ? `<p><b>${t('tech.ribbon')}</b> ${t('tech.ribbon.text')}</p>` : ''}</div>`;
+    ${settled ? '' : `<p class="before"><b>${t('tech.before')}</b> ${t('tech.before.text')}</p>`}</div>`;
 }
-export function showTechnical(name, id, live) {
+// changed: what to redraw behind the dialog once something is recorded.
+export function showTechnical(name, id, live, changed) {
   const d = document.createElement('dialog');
   d.className = 'sure wide';
-  d.innerHTML = `<h2>${esc(name)} · ${t('tech.title')}</h2>${technicalHtml(id, live)}<form method="dialog" class="actions"><button class="btn primary">${t('act.dismiss')}</button></form>`;
+  const draw = () => {
+    d.innerHTML = `<h2>${esc(name)} · ${t('tech.title')}</h2>${technicalHtml(id, live)}<form method="dialog" class="actions"><button class="btn">${t('act.dismiss')}</button></form>`;
+    bindOpened(d, id, name, () => { name = ctx.registry[id.mac]?.alias || name; draw(); changed?.(); });
+  };
+  draw();
   document.body.append(d);
   d.addEventListener('close', () => d.remove());
   d.showModal(); d.scrollTop = 0;
 }
 export const batteryText = b => [b.pct != null && `${b.pct} %`, t(b.key)].filter(Boolean).join(' · ');
-const estimated = board => board ? t('tech.short', { board }) : '';
+// The board as confirmed by opening it, or else the estimate, always saying which.
+const boardText = id => confirmedText(ctx.registry[id.mac]?.opened, id.hw || ctx.registry[id.mac]?.id?.hw) || (id.board ? t('tech.short', { board: id.board }) : '');
 
 export function showReport(c) {
   const id = c.identity, v = verdict(c), ev = evidenceLevel(c), na = t('common.na');
@@ -184,9 +192,11 @@ export function showReport(c) {
       <p>${esc(t('auth.do.' + ev.lvl))}</p>
       <table class="tbl">${Object.entries(c.evidence || {}).map(([k, e]) => `<tr><th scope="row">${t('ev.name.' + k)}<div class="small">${esc(t(e.textKey, e.vars || {}))}</div></th><td>${badge(e.status)}</td></tr>`).join('')}</table>
       <p class="small">${t('report.evidenceNote')}</p></section>
-    <section><h2>${t('tech.title')}</h2>${technicalHtml(id)}</section>
+    <section id="tech"><h2>${t('tech.title')}</h2>${technicalHtml(id)}</section>
     <section><h2>${t('report.manual')}</h2><ul class="list">${t('report.manualList').split('|').map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>
 `;
+  const tech = () => bindOpened($('#tech'), id, c.label, () => { $('#tech').innerHTML = `<h2>${t('tech.title')}</h2>${technicalHtml(id)}`; tech(); });
+  tech();
   $('#rNext').onclick = () => ctx.hooks.start();
   $('#rCopy').onclick = async () => {
     const text = reportText(c);
@@ -213,7 +223,7 @@ export function showCompare() {
   $('#panel').innerHTML = `<h2>${t('compare.title')}</h2><div class="scroll"><table class="tbl cmp">
     <tr><th></th>${done.map(c => `<th scope="col">${esc(c.label)}<button class="link noprint" data-del="${esc(c.date)}">${t('act.delete')}</button></th>`).join('')}</tr>
     <tr><th scope="row">${t('compare.state')}</th>${done.map(c => `<td>${badge(c.cls, t('verdict.' + c.cls))}</td>`).join('')}</tr>
-    <tr><th scope="row">${t('field.model')}</th>${done.map(c => `<td>${esc(t(c.identity.modelKey || 'ds4.model.unknown'))} ${esc(estimated(c.identity.board))}</td>`).join('')}</tr>
+    <tr><th scope="row">${t('field.model')}</th>${done.map(c => `<td>${esc(t(c.identity.modelKey || 'ds4.model.unknown'))} ${esc(boardText(c.identity))}</td>`).join('')}</tr>
     <tr><th scope="row">${t('report.evidence')}</th>${done.map(c => { const e = evidenceLevel(c); return `<td>${badge(e.cls, t('auth.' + e.lvl))}</td>`; }).join('')}</tr>
     ${keys.map(k => `<tr><th scope="row">${testName(k)}</th>${done.map(c => { const x = c.tests[k] || { status: 'na', value: '' }; return `<td class="num">${badge(x.status, '')} ${esc(txt(x.value))}</td>`; }).join('')}</tr>`).join('')}
   </table></div>
@@ -241,13 +251,25 @@ export function showMine() {
     ${mine.map(([mac, e]) => {
       const recs = history().filter(r => r.mac === mac);
       return `<details class="pad"><summary><span class="pad-name">${esc(e.alias)}</span>${e.last ? badge(lastCls(e), t('verdict.' + lastCls(e))) : ''}
-        <span class="small">${esc(e.modelKey ? t(e.modelKey) : e.model || t('common.na'))} · …${esc(mac.slice(-5))} · ${esc(lastDate(e))} · ${countText(recs.length)}</span></summary>
-        <ul class="tests">${testRows(recs)}</ul><button class="btn danger" data-pad="${esc(mac)}">${t('mine.deletePad')}</button></details>`;
+        <span class="small">${esc(e.modelKey ? t(e.modelKey) : e.model || t('common.na'))}${boardText({ mac, board: e.board }) ? ` · ${esc(boardText({ mac, board: e.board }))}` : ''} · …${esc(mac.slice(-5))} · ${esc(lastDate(e))} · ${countText(recs.length)}</span></summary>
+        <ul class="tests">${testRows(recs)}</ul><div class="actions"><button class="btn" data-tech="${esc(mac)}">${t('tech.title')}</button><button class="btn danger" data-pad="${esc(mac)}">${t('mine.deletePad')}</button></div></details>`;
     }).join('')}
     ${loose.length ? `<details class="pad"><summary><span class="pad-name">${t('mine.unnamed')}</span><span class="small">${countText(loose.length)}</span></summary><p class="small">${t('mine.unnamedNote')}</p><ul class="tests">${testRows(loose)}</ul></details>` : ''}
     ${any ? `<div class="actions"><button class="btn" id="mExport">${t('act.exportSummary')}</button><button class="btn" id="mHistory">${t('act.exportHistory')}</button><button class="btn danger" id="mAll">${t('act.deleteAll')}</button></div>` : ''}
+    <div class="actions"><label class="btn file">${t('act.restore')}<input type="file" id="mRestore" accept=".json,application/json"></label><button class="btn" id="mGuide">${t('open.guide')}</button></div>
     <p class="small">${t(ctx.storage === 'server' ? 'mine.storageServer' : 'mine.storageBrowser')}</p>`;
   $('#mNew')?.addEventListener('click', () => ctx.hooks.start());
+  $('#mGuide').onclick = () => openGuide();
+  $('#mRestore').onchange = async e => {
+    const file = e.target.files[0], b = file && file.size < 20e6 && readBackup(await file.text());
+    if (!b) return toast(t('err.restore'));
+    const tests = await restore(b); saveSummary(summaryMarkdown()); showMine();
+    toast(t('mine.restored', { pads: Object.keys(b.controllers).length, tests }), [], 'ok', 6000);
+  };
+  for (const b of $$('[data-tech]', $('#panel'))) b.onclick = () => {
+    const mac = b.dataset.tech, e = ctx.registry[mac], again = () => { showMine(); const x = $$('[data-tech]').find(y => y.dataset.tech === mac)?.closest('details'); if (x) x.open = true; };
+    showTechnical(e.alias, e.id || { mac, modelKey: e.modelKey, fw: e.fw }, [], again);
+  };
   $('#mExport')?.addEventListener('click', exportSummary);
   $('#mHistory')?.addEventListener('click', () => downloadFile('controller-history.json', JSON.stringify({ controllers: ctx.registry, history: history() }, null, 2), 'application/json'));
   $('#mAll')?.addEventListener('click', () => remove({ all: true }, t('confirm.deleteAll'), t('act.deleteAll'), showMine));
@@ -274,7 +296,7 @@ export function reportText(c) {
   const untested = TESTS.filter(([k]) => (c.tests[k]?.status || 'na') === 'na').map(([k]) => testName(k));
   const line = ([k]) => { const x = c.tests[k]; return x && x.status !== 'na' && `- ${testName(k)}: ${[t('st.' + x.status), txt(x.value), ['warn', 'fail'].includes(x.status) && `${txt(x.detail)} ${fixText(k)}`].filter(Boolean).join(' · ')}`; };
   return [`${c.label}: ${t('verdict.' + v.cls)}`, v.why, t('verdict.do.' + v.cls), '',
-    [t(id.modelKey || 'ds4.model.unknown'), id.hw && `${t('field.hw')} ${id.hw}`, estimated(id.board), id.fw && `${t('field.fw')} ${id.fw}`, fmtDate(c.date)].filter(Boolean).join(' · '), '',
+    [t(id.modelKey || 'ds4.model.unknown'), id.hw && `${t('field.hw')} ${id.hw}`, boardText(id), id.fw && `${t('field.fw')} ${id.fw}`, fmtDate(c.date)].filter(Boolean).join(' · '), '',
     t('report.components'), ...TESTS.map(line).filter(Boolean), untested.length ? `- ${t('st.na')}: ${untested.join(', ')}` : null, '',
     `${t('report.evidence')}: ${t('auth.' + ev.lvl)}`, ...Object.entries(c.evidence || {}).map(([k, e]) => `- ${t('ev.name.' + k)}: ${t('st.' + e.status)}`), t('report.evidenceNote').split('. ')[0] + '.', '',
     $('link[rel=canonical]')?.href].filter(x => x != null).join('\n') + '\n';
@@ -286,11 +308,11 @@ export function summaryMarkdown() {
   const lines = [`# ${t('md.title')}`, '', t('md.intro', { date: fmtDate(new Date().toISOString()) }), t('md.scales'),
     t('md.limits', { d: LIMITS.stickDrift.pass, dw: LIMITS.stickDrift.warn, n: LIMITS.stickNoise.pass, c: LIMITS.stickCirc.pass, r: LIMITS.stickRange.pass, ret: LIMITS.stickReturn.pass }), t('md.auth'), '',
     `| ${t('mine.name')} | ${t('compare.state')} | ${t('field.model')} | ${t('field.board')} | ${t('report.evidence')} | ${t('md.count')} | ${t('mine.date')} |`, '|---|---|---|---|---|---|---|',
-    ...rows.map(([, e]) => `| ${e.alias} | ${t('verdict.' + lastCls(e))} | ${e.modelKey ? t(e.modelKey) : e.model || ''} | ${e.board || ''} | ${e.last.auth ? t('auth.' + e.last.auth) : e.last.authenticity || ''} | ${e.count} | ${lastDate(e)} |`)];
+    ...rows.map(([mac, e]) => `| ${e.alias} | ${t('verdict.' + lastCls(e))} | ${e.modelKey ? t(e.modelKey) : e.model || ''} | ${boardText({ mac, board: e.board })} | ${e.last.auth ? t('auth.' + e.last.auth) : e.last.authenticity || ''} | ${e.count} | ${lastDate(e)} |`)];
   const hist = history();
   for (const [mac, e] of rows) {
     const rec = [...hist].reverse().find(r => r.mac === mac);
-    lines.push('', `## ${e.alias}: ${t('verdict.' + lastCls(e))}`, '', `- MAC: ${mac}`, `- ${t('field.model')}: ${e.modelKey ? t(e.modelKey) : ''} · ${t('field.board')}: ${e.board || ''} · ${t('field.fw')}: ${e.fw || ''}`);
+    lines.push('', `## ${e.alias}: ${t('verdict.' + lastCls(e))}`, '', `- MAC: ${mac}`, `- ${t('field.model')}: ${e.modelKey ? t(e.modelKey) : ''} · ${t('field.board')}: ${boardText({ mac, board: e.board })} · ${t('field.fw')}: ${e.fw || ''}`);
     if (!rec?.tests) continue;
     lines.push('', `| ${t('md.test')} | ${t('md.measured')} | ${t('compare.state')} | ${t('md.detail')} |`, '|---|---|---|---|');
     for (const [k] of TESTS) { const x = rec.tests[k]; if (x) lines.push(`| ${testName(k)} | ${txt(x.value)} | ${t('st.' + x.status)} | ${txt(x.detail).replace(/\|/g, '/')} |`); }

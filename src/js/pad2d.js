@@ -35,7 +35,7 @@ function outline() {
   for (let i = segs.length - 1; i >= 0; i--) { const s = segs[i], e = ends[i]; d += `C${-s[2]},${s[3]} ${-s[0]},${s[1]} ${-e[0]},${e[1]}`; }
   return d + 'Z';
 }
-const BODY = outline();
+export const BODY = outline();
 const mir = (d, side) => side < 0 ? `<g transform="scale(-1 1)">${d}</g>` : d;
 const L1 = 'M33,1 L33,-2.6 Q33,-5.3 36,-5.3 L64,-5.3 Q67,-5.3 67,-2.6 L67,1 Z';
 const DKEY = 'M-3.5,-4.9 L0,-2 L3.5,-4.9 L3.5,-11.6 Q3.5,-13 2.1,-13 L-2.1,-13 Q-3.5,-13 -3.5,-11.6 Z';

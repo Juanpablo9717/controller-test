@@ -10,7 +10,8 @@ Open-source controller tester that runs in the browser. It does a full **DualSho
 - **One test**: open any test from the list, repeat it, or go back to what is missing.
 - **Side by side**: watch several controllers side by side, each with its own lightbar color.
 - **Technical details**: hardware version, firmware and an estimated main board (JDM) per controller, with what is read, what is estimated and what USB cannot tell (the charging board).
-- **My controllers**: results are kept per controller. Open or delete one test, a controller, or everything.
+- **Confirmed by opening**: an illustrated guide to open the controller and tell its board, and a dated record of what was found (JDM, JDS, battery, replaced parts, notes) kept with that controller.
+- **My controllers**: results are kept per controller. Open or delete one test, a controller, or everything. Everything lives in the browser (localStorage, keyed by MAC address), with no server: download a backup to keep it or move it to another browser.
 - **Demo**: see every test run on a simulated controller, no hardware needed. Nothing is saved.
 
 ## Safety
@@ -46,6 +47,7 @@ src/js/app.js         boot, views, compatibility screens, basic mode
 src/js/core.js        state, limits, step runner, connection, storage
 src/js/steps.js       the tests: run in order, or opened one by one from the list
 src/js/demo.js        simulated controller behind "See a demo"
+src/js/inspect.js     record of an opened controller, the opening guide, and backup checking
 src/js/report.js      grading, verdict, report, exports
 src/js/hid.js         WebHID wrapper (read-only by construction)
 src/js/devices/ds4.js DualShock 4 protocol: parsing, identity, output

@@ -402,3 +402,20 @@ body[data-view=run] { --max: 2800px; }
 .tline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; } .tline .link { padding: 0; }
 @media (max-width: 600px) { .tech .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; } .tech .kv dd { margin-bottom: 10px; } }
 @media (min-width: 601px) { .tech .kv { grid-template-columns: 13rem minmax(0, 1fr); } }
+
+/* ---- Confirmed by opening: record, form and guide ---- */
+.opened { border-left: 2px solid var(--pass); padding-left: 16px; margin-bottom: 24px; } .panel section.opened { border-top: 0; padding-top: 0; margin-top: 0; }
+.opened p { margin-bottom: 8px; } .opened .actions { margin: 16px 0 0; justify-content: flex-start; } .confirmed { color: var(--pass); }
+.alert { border-left: 3px solid var(--fail); padding: 8px 0 8px 12px; font-size: var(--t-base); }
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; align-items: start; } .form .field { margin: 0; } .form .full { grid-column: 1 / -1; } .form fieldset { border: 0; margin: 0; padding: 0; } .form legend { font-size: var(--t-sm); color: var(--ink-2); padding: 0; }
+.form .check { display: flex; } textarea.input { resize: vertical; }
+.btn.file { display: inline-flex; align-items: center; position: relative; } .btn.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .btn.file:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pad .actions { margin: 12px 0 24px; } .pad .actions .btn { margin: 0; }
+.sure.guide { width: min(820px, calc(100vw - 40px)); } .guide-steps { padding: 0; margin: 24px 0; list-style: none; counter-reset: g; }
+.guide-steps li { counter-increment: g; border-top: 1px solid var(--rule); padding: 20px 0; } .guide-steps h3 { font-size: var(--t-lead); margin: 0 0 8px; } .guide-steps h3::before { content: counter(g) '. '; color: var(--ink-2); font-weight: 400; } .guide-steps p { margin: 8px 0 0; }
+.guide-svg { display: block; width: 100%; max-height: 260px; margin: 8px 0; } .guide-two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .guide-two figure { margin: 0; } .guide-two figcaption { text-align: center; font-size: var(--t-sm); line-height: 1.45; }
+.guide-svg * { vector-effect: non-scaling-stroke; } .g-body { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; } .g-line { fill: none; stroke: var(--ink-2); stroke-width: 1; } .g-batt { fill: var(--rule); stroke: var(--ink-2); stroke-width: 1; }
+.g-hot { fill: none; stroke: var(--signal); stroke-width: 2; } .g-hotfill { fill: var(--signal); } .g-ribbon { fill: none; stroke: var(--signal); stroke-width: 7; stroke-linejoin: round; opacity: .75; } .g-arrow { fill: none; stroke: var(--signal); stroke-width: 3; stroke-linecap: round; }
+.g-t { font: 600 6.5px var(--font); fill: var(--ink-2); text-anchor: middle; } .g-t.g-b { fill: var(--signal-ink); font-size: 9px; } .g-t.g-s { font-size: 5px; font-weight: 500; } .g-t.g-c { font-size: 5.5px; fill: var(--ink); }
+@media (max-width: 600px) { .form, .guide-two { grid-template-columns: minmax(0, 1fr); } }
+@media print { .opened .actions { display: none; } }

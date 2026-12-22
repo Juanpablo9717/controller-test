@@ -340,6 +340,21 @@ export function saveLog(rec) {
   // ponytail: capped at 300 entries to stay under the localStorage quota
   if (!lsSet('ct-history', ctx.history = ctx.history.slice(-300))) warnStorage();
 }
+// Adds a checked backup (see inspect.js readBackup) to what is here. On a clash the newest record wins. Returns how many were new.
+export async function restore({ controllers, history: tests }) {
+  const key = r => `${r.date}|${r.mac}`, have = new Set(ctx.history.map(key)), added = tests.filter(r => !have.has(key(r)));
+  for (const [mac, e] of Object.entries(controllers)) {
+    const now = ctx.registry[mac]; if (!now) { ctx.registry[mac] = e; continue; }
+    if (e.opened && !(now.opened?.saved >= e.opened.saved)) now.opened = e.opened;
+    if (e.last && !(now.last?.date >= e.last.date)) { now.last = e.last; now.hist = e.hist; now.count = Math.max(now.count || 0, e.count); }
+    now.id ||= e.id;
+  }
+  if (ctx.storage === 'server') { ctx.history.push(...added); for (const r of added) await api('/api/log', r); }
+  else if (!lsSet('ct-history', ctx.history = [...ctx.history, ...added].slice(-300))) warnStorage();
+  ctx.history.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  await saveRegistry();
+  return added.length;
+}
 // Deletes saved tests: { date } one test, { mac } one controller with all its tests, { all: true } everything.
 // Resolves false if the local server could not delete them.
 export async function forget(what) {

@@ -4,6 +4,7 @@ import { $, esc, mean, std, pp, median, gradeLow, gradeHigh, worst, sleep } from
 import { t, num } from './i18n.js';
 import { ctx, LIMITS, T, E, L, ui, next, skip, later, alive, stepToken, ask, connect, resetLink, setOutput, saveRegistry, go, toast, samePad, doneButtons } from './core.js';
 import { evalUsb, evalBt, showTechnical, batteryText } from './report.js';
+import { confirmedText, outdated, remember } from './inspect.js';
 
 const C = 128;
 const sectors = () => new Array(36).fill(0);
@@ -89,6 +90,7 @@ export const STEPS = [
         <dt>${t('field.mac')}</dt><dd>${esc(id.mac || na)}</dd>
         <dt>${t('field.battery')}</dt><dd>${bat ? batteryText(bat) : na}</dd></dl>`);
       const known = id.mac && ctx.registry[id.mac];
+      if (known?.opened) $('#readout').insertAdjacentHTML('beforeend', `<p class="${outdated(known.opened, id.hw) ? 'alert' : 'confirmed'}"><b>${outdated(known.opened, id.hw) ? t('open.changed', { old: esc(known.opened.hw), now: esc(id.hw) }) : esc(confirmedText(known.opened) || t('open.done'))}</b></p>`);
       if (ctx.demo) ui.instr(t('demo.identity'));
       else if (known) {
         ctx.cur.label = known.alias;
@@ -103,7 +105,7 @@ export const STEPS = [
           const e = ctx.registry[id.mac] || (ctx.registry[id.mac] = { firstSeen: new Date().toISOString(), count: 0 });
           if (alias) e.alias = alias;
           e.alias ||= ctx.cur.label;
-          Object.assign(e, { modelKey: id.modelKey, board: id.board || null, fw: id.fw || null });
+          remember(id);
           ctx.cur.label = e.alias; saveRegistry();
         }
         next();

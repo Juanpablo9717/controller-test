@@ -92,6 +92,8 @@ export default {
   touchpad: { w: 1920, h: 942 },
   stickCenter: 128,
   boardEstimate,
+  // The film group shared by every one of these boards, or null.
+  filmFor(boards) { return FILMS.find(f => boards.every(b => f.includes(b))) || null; },
 
   modelKey(pid) { return pid === PID.V1 ? 'ds4.model.v1' : pid === PID.V2 ? 'ds4.model.v2' : pid === PID.DONGLE ? 'ds4.model.dongle' : 'ds4.model.unknown'; },
   statsModel(pid) { return pid === PID.V1 ? 'ds4v1' : pid === PID.V2 ? 'ds4v2' : 'other'; },
