@@ -3,9 +3,9 @@
 // outputs are volatile only (lightbar colour to tell controllers apart, short rumble to identify).
 import { $, esc, gradeLow, mean } from './util.js';
 import { t } from './i18n.js';
-import { Hid, featureBody } from './hid.js';
+import { Hid } from './hid.js';
 import { ctx, LIMITS } from './core.js';
-import { badge } from './report.js';
+import { badge, showTechnical, batteryText } from './report.js';
 
 const COLORS = [[0, 64, 255], [255, 0, 32], [0, 200, 40], [255, 40, 160], [255, 160, 0], [0, 200, 200]];
 const REST = 90; // samples (~0.4-1.5 s) of a hands-off stick used for the drift estimate
@@ -72,10 +72,9 @@ async function add(device) {
   for (let i = 0; i < 20 && !c.s; i++) await new Promise(r => setTimeout(r, 50));
   if (c.transport === 'bt-basic') await ctx.device.enableFullBluetooth(hid, () => c.transport);
   c.cal = await ctx.device.readCalibration(hid, c.transport);
-  if (c.transport === 'usb') {
-    const p = featureBody(await hid.getFeature(0x12), 0x12, 15);
-    if (p) { c.mac = [5, 4, 3, 2, 1, 0].map(i => p.getUint8(i).toString(16).toUpperCase().padStart(2, '0')).join(':'); c.name = ctx.registry[c.mac]?.alias || c.name; }
-  }
+  c.id = (await ctx.device.identity(hid, device, c.transport, c.cal)).fields;
+  if (c.id.mac) { c.mac = c.id.mac; c.name = ctx.registry[c.mac]?.alias || c.name; }
+  if (!active || !cards.includes(c)) return; // left or unplugged while reading
   ctx.device.output(hid, c.transport, 0, 0, c.color).catch(() => {});
   renderCard(c);
 }
@@ -87,6 +86,7 @@ function renderCard(c) {
   c.el.innerHTML = `<header><span class="sw" aria-hidden="true"></span><h3>${esc(c.name)}</h3>
       <button class="btn small noprint" data-act="id">${t('multi.identify')}</button></header>
     <p class="small meta" data-k="meta"></p>
+    <p class="small meta tline"><span>${c.id?.hw ? `${t('field.hw')} ${esc(c.id.hw)}${c.id.board ? ` · ${t('tech.short', { board: c.id.board })}` : ''}` : ''}</span><button class="link" data-act="tech"${c.id ? '' : ' disabled'}>${t('tech.title')}</button></p>
     <div class="mrow"><figure><canvas width="160" height="160" data-k="lc"></canvas><figcaption data-k="ld"></figcaption></figure>
       <figure><canvas width="160" height="160" data-k="rc"></canvas><figcaption data-k="rd"></figcaption></figure></div>
     <div class="mtrig"><span>L2</span><i><b data-k="l2"></b></i><span class="num" data-k="l2v"></span><span>R2</span><i><b data-k="r2"></b></i><span class="num" data-k="r2v"></span></div>
@@ -94,6 +94,10 @@ function renderCard(c) {
     <p class="small num" data-k="imu"></p>
     <p class="small"><span class="num" data-k="cnt"></span> ${t('multi.buttonsSeen')}</p><ul class="mbtns">${btns}</ul>`;
   c.q = k => c.el.querySelector(`[data-k="${k}"]`);
+  c.el.querySelector('[data-act="tech"]').onclick = () => {
+    const b = ctx.device.battery(c.s);
+    showTechnical(c.name, c.id, [[t('field.battery'), b && batteryText(b)]]);
+  };
   c.el.querySelector('[data-act="id"]').onclick = async () => {
     const off = () => ctx.device.output(c.hid, c.transport, 0, 0, c.color).catch(() => {});
     await ctx.device.output(c.hid, c.transport, 200, 200, [255, 255, 255]).catch(() => {});

@@ -253,7 +253,7 @@ export const pressed = (s, id) => !!s?.pressed?.has(id);
 
 // Controller as remote: hold Options 1.5 s to skip; ✕ = yes, ○ = no while a question is armed.
 function remote(s, tt) {
-  if (!ctx.step) return;
+  if (!ctx.step || document.querySelector('dialog[open]')) return;
   if (pressed(s, 'options') && ctx.step.allowOptionsSkip !== false) {
     if (!optionsSince) optionsSince = tt;
     else if (tt - optionsSince > 1500) { optionsSince = 0; skip(); return; }

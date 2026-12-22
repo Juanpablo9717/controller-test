@@ -3,7 +3,7 @@
 import { $, esc, mean, std, pp, median, gradeLow, gradeHigh, worst, sleep } from './util.js';
 import { t, num } from './i18n.js';
 import { ctx, LIMITS, T, E, L, ui, next, skip, later, alive, stepToken, ask, connect, resetLink, setOutput, saveRegistry, go, toast, samePad, doneButtons } from './core.js';
-import { evalUsb, evalBt } from './report.js';
+import { evalUsb, evalBt, showTechnical, batteryText } from './report.js';
 
 const C = 128;
 const sectors = () => new Array(36).fill(0);
@@ -83,10 +83,11 @@ export const STEPS = [
       const na = t('common.na');
       ui.status(`<dl class="kv">
         <dt>${t('field.model')}</dt><dd>${esc(t(id.modelKey))}</dd>
+        <dt>${t('field.hw')}</dt><dd>${esc(id.hw || na)}</dd>
         <dt>${t('field.board')}</dt><dd>${esc(id.board || na)}</dd>
         <dt>${t('field.fw')}</dt><dd>${esc(id.fw || na)}${id.buildDate ? ' · ' + esc(id.buildDate) : ''}</dd>
         <dt>${t('field.mac')}</dt><dd>${esc(id.mac || na)}</dd>
-        <dt>${t('field.battery')}</dt><dd>${bat ? `${bat.pct ?? '?'} % · ${t(bat.key)}` : na}</dd></dl>`);
+        <dt>${t('field.battery')}</dt><dd>${bat ? batteryText(bat) : na}</dd></dl>`);
       const known = id.mac && ctx.registry[id.mac];
       if (ctx.demo) ui.instr(t('demo.identity'));
       else if (known) {
@@ -107,7 +108,11 @@ export const STEPS = [
         }
         next();
       };
-      ui.actions([[t('act.continue'), proceed, true]]);
+      const details = () => {
+        const b = dev().battery(ctx.S);
+        showTechnical($('#alias')?.value.trim() || ctx.cur.label, id, [[t('field.battery'), b && batteryText(b)]]);
+      };
+      ui.actions([[t('act.continue'), proceed, true], [t('tech.title'), details]]);
       $('#alias')?.focus();
       $('#alias')?.addEventListener('keydown', e => { if (e.key === 'Enter') proceed(); });
       ask(proceed);

@@ -30,7 +30,7 @@ function feature(id) {
   const b = new Uint8Array({ 0x02: 37, 0xA3: 49, 0x81: 8 }[id] || 0), d = new DataView(b.buffer);
   if (!b.length) throw new Error('unsupported');
   b[0] = id;
-  if (id === 0xA3) { b.set(new TextEncoder().encode('Sep 21 2018'), 1); b.set(new TextEncoder().encode('04:50:51'), 17); b[0x24] = 0xB4; }
+  if (id === 0xA3) { b.set(new TextEncoder().encode('Sep 21 2018'), 1); b.set(new TextEncoder().encode('04:50:51'), 17); b[0x22] = 1; b.set([0x0C, 0xB4, 1, 0, 0, 0, 0x0A, 0xA0, 0x10, 0x20], 0x23); }
   if (id === 0x02) [0, 0, 0, 8640, -8640, 8640, -8640, 8640, -8640, 540, 540, 8192, -8192, 8192, -8192, 8192, -8192].forEach((v, i) => d.setInt16(1 + i * 2, v, true));
   return d;
 }

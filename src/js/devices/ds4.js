@@ -6,7 +6,7 @@ import { featureBody } from '../hid.js';
 
 const VID = 0x054C;
 const PID = { V1: 0x05C4, V2: 0x09CC, DONGLE: 0x0BA0 };
-const V1_BOARDS = ['JDM-001', 'JDM-011', 'JDM-020'];
+const V1_BOARDS = ['JDM-001', 'JDM-011', 'JDM-020', 'JDM-030'];
 
 const hat = (s, dirs) => dirs.includes(s.hat);
 export const BUTTONS = [
@@ -17,16 +17,32 @@ export const BUTTONS = [
   ['up', s => hat(s, [7, 0, 1])], ['right', s => hat(s, [1, 2, 3])], ['down', s => hat(s, [3, 4, 5])], ['left', s => hat(s, [5, 6, 7])],
 ].map(([id, test]) => ({ id, labelKey: `ds4.btn.${id}`, test }));
 
-function boardModel(hwMinor) {
-  const a = hwMinor >> 8;
-  if (a === 0x31) return 'JDM-001';
-  if (a === 0x43) return 'JDM-011';
-  if (a === 0x54) return 'JDM-030';
-  if (a >= 0x64 && a <= 0x74) return 'JDM-040';
-  if ((a > 0x80 && a < 0x84) || a === 0x93) return 'JDM-020';
-  if (a === 0xA4 || a === 0x90 || a === 0xA0) return 'JDM-050';
-  if (a === 0xB0 || a === 0xB4) return 'JDM-055';
-  return null;
+// Main board (JDM) estimated from the high byte of the hardware minor version.
+// Sources: dualshock-tools hwToBoardModel() and the values DS4Id users published. `sure`: how well they agree.
+// `also`: other boards reported with the same version. Counterexamples: dualshock-tools issues #148, #164, #209.
+const BOARDS = [
+  [h => h === 0x31, 'JDM-001', 'high'],
+  [h => h === 0x43, 'JDM-011', 'high'],
+  [h => h === 0x54, 'JDM-030', 'high'],
+  [h => h === 0x64, 'JDM-040', 'medium', ['JDM-055']],
+  [h => h > 0x64 && h <= 0x74, 'JDM-040', 'low'],
+  [h => (h > 0x80 && h < 0x84) || h === 0x93, 'JDM-020', 'low'], // DS4Id lists 8301 as a clone
+  [h => h === 0xA4, 'JDM-050', 'medium'],
+  [h => h === 0x90 || h === 0xA0, 'JDM-050', 'low'],
+  [h => h === 0xB4, 'JDM-055', 'high'],
+  [h => h === 0xB0, 'JDM-055', 'low'],
+];
+// Boards that take the same conductive film, according to parts sellers (no engineering source exists).
+const FILMS = [['JDM-001', 'JDM-011', 'JDM-020'], ['JDM-030'], ['JDM-040'], ['JDM-050', 'JDM-055']];
+
+// hw: "0100:B404" as read. Returns null for an unknown version, else { board, sure, also, film }.
+// film is null when the candidates take different films or the estimate is weak: no part is suggested then.
+function boardEstimate(hw) {
+  const hit = BOARDS.find(([test]) => test(parseInt(String(hw || '').split(':')[1], 16) >> 8));
+  if (!hit) return null;
+  const [, board, sure, also = []] = hit;
+  const film = FILMS.find(f => f.includes(board));
+  return { board, sure, also, film: sure !== 'low' && also.every(x => film.includes(x)) ? film : null };
 }
 
 function parseCommon(d, c, full, cal) {
@@ -61,6 +77,7 @@ export default {
   buttons: BUTTONS,
   touchpad: { w: 1920, h: 942 },
   stickCenter: 128,
+  boardEstimate,
 
   modelKey(pid) { return pid === PID.V1 ? 'ds4.model.v1' : pid === PID.V2 ? 'ds4.model.v2' : pid === PID.DONGLE ? 'ds4.model.dongle' : 'ds4.model.unknown'; },
   statsModel(pid) { return pid === PID.V1 ? 'ds4v1' : pid === PID.V2 ? 'ds4v2' : 'other'; },
@@ -121,12 +138,15 @@ export default {
       const hwMaj = a3.getUint16(0x20, true), hwMin = a3.getUint16(0x22, true);
       f.hw = `${hex(hwMaj, 4)}:${hex(hwMin, 4)}`;
       f.fw = `${hex(a3.getUint32(0x24, true), 4)}:${hex(a3.getUint16(0x28, true), 4)}`;
-      f.board = boardModel(hwMin);
+      f.series = hex(a3.getUint16(0x2A, true), 4);
+      const est = boardEstimate(f.hw);
+      f.board = est?.board || null;
       ev.fw = { status: 'ok', textKey: 'ev.fw.ok' };
       const dateOk = /^[A-Z][a-z]{2} +\d{1,2} +\d{4}$/.test(f.buildDate) && /^\d{2}:\d{2}:\d{2}$/.test(f.buildTime);
       ev.date = { status: dateOk ? 'ok' : 'sus', textKey: dateOk ? 'ev.date.ok' : 'ev.date.sus', vars: { date: `${f.buildDate} ${f.buildTime}` } };
-      ev.board = { status: f.board ? 'ok' : 'sus', textKey: f.board ? 'ev.board.ok' : 'ev.board.sus', vars: { board: f.board || '', hw: f.hw } };
-      if (f.board && device.productId !== PID.DONGLE) {
+      // A version that sources disagree on is neither proof nor suspicion.
+      ev.board = { status: !est ? 'sus' : est.sure === 'low' ? 'na' : 'ok', textKey: !est ? 'ev.board.sus' : est.sure === 'low' ? 'ev.board.weak' : 'ev.board.ok', vars: { board: f.board || '', hw: f.hw } };
+      if (est && est.sure !== 'low' && device.productId !== PID.DONGLE) {
         const coherent = V1_BOARDS.includes(f.board) === (device.productId === PID.V1);
         ev.boardpid = { status: coherent ? 'ok' : 'sus', textKey: coherent ? 'ev.boardpid.ok' : 'ev.boardpid.sus', vars: { board: f.board, v: device.productId === PID.V1 ? 'V1' : 'V2' } };
       }
@@ -174,7 +194,7 @@ export default {
       if (n < 10) return { pct: n * 10 + 5, key: 'bat.charging' };
       if (n === 10) return { pct: 100, key: 'bat.charging' };
       if (n === 11) return { pct: 100, key: 'bat.full' };
-      return { pct: null, key: 'bat.error' };
+      return { pct: null, key: n === 14 ? 'bat.range' : 'bat.error' };
     }
     return { pct: Math.min(n * 10 + 5, 100), key: 'bat.discharging' };
   },
@@ -187,6 +207,8 @@ export default {
     const { state: s } = this.parse({ reportId: 1, data: d }, null, null);
     const p = id => !!BUTTONS.find(b => b.id === id).test(s);
     console.assert(s.lx === 128 && p('cross') && p('down') && p('l1') && p('l3') && s.cable && s.batRaw === 10 && !s.touches.length, 'ds4.parse');
-    console.assert(boardModel(0x5400) === 'JDM-030' && boardModel(0x0100) === null, 'ds4.board');
+    const est = m => boardEstimate(`0100:${m}`);
+    console.assert(est('5400').board === 'JDM-030' && est('0100') === null && boardEstimate(undefined) === null, 'ds4.board');
+    console.assert(est('6414').film === null && est('B404').film.length === 2 && est('8301').film === null, 'ds4.film');
   },
 };

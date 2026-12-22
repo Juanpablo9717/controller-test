@@ -9,6 +9,7 @@ Open-source controller tester that runs in the browser. It does a full **DualSho
 - **Full test**: a guided run of about 4 minutes that ends in a report you can copy, print or compare.
 - **One test**: open any test from the list, repeat it, or go back to what is missing.
 - **Side by side**: watch several controllers side by side, each with its own lightbar color.
+- **Technical details**: hardware version, firmware and an estimated main board (JDM) per controller, with what is read, what is estimated and what USB cannot tell (the charging board).
 - **My controllers**: results are kept per controller. Open or delete one test, a controller, or everything.
 - **Demo**: see every test run on a simulated controller, no hardware needed. Nothing is saved.
 

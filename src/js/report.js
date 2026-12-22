@@ -119,6 +119,36 @@ const failAnchors = c => [
   .filter(([, a], i, arr) => arr.findIndex(x => x[1] === a) === i).slice(0, 5)
   .map(([k, anchor]) => ({ anchor, text: `${testName(k)} · ${txt(c.tests[k].value)}` }));
 
+// What the controller says about itself, kept apart from what is only estimated and from what USB can't tell.
+// live: values that change, shown where no report row has them.
+export function technicalHtml(id, live = []) {
+  const row = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : '', est = ctx.device.boardEstimate(id.hw), or = a => a.join(' / ');
+  const read = [
+    [t('field.model'), esc(t(id.modelKey || 'ds4.model.unknown'))], [t('field.usbName'), esc(id.product)], ['VID:PID', id.vid && `${esc(id.vid)}:${esc(id.pid)}`],
+    [t('field.connection'), id.transport && t('transport.' + id.transport)], ...live,
+    [t('field.hw'), esc(id.hw)], [t('field.fw'), id.fw && esc(id.fw) + (id.series ? ` · ${t('field.series')} ${esc(id.series)}` : '')],
+    [t('field.built'), esc(((id.buildDate || '') + ' ' + (id.buildTime || '')).trim())], ['PCBA', esc(id.pcba)],
+    [t('field.mac'), esc(id.mac)], [t('field.hostMac'), esc(id.hostMac)], [t('field.note'), id.noteKey && t(id.noteKey)],
+  ].map(([k, v]) => row(k, v)).join('');
+  const film = !est ? '' : est.film ? `<b>${or(est.film)}</b><div class="small">${t('tech.film.note')}</div>` : t(est.also.length ? 'tech.film.split' : 'tech.film.weak', { board: est.board, also: or(est.also) });
+  const guess = !id.hw ? '' : `<h3>${t('tech.estimated')}</h3><dl class="kv">${row(t('field.board'), est
+    ? `<b>${est.board}</b><div class="small">${t('tech.board.from', { hw: esc(id.hw) })} ${t('tech.sure.' + est.sure)}${est.also.length ? ' ' + t('tech.board.also', { also: or(est.also) }) : ''}</div>`
+    : t('tech.board.none', { hw: esc(id.hw) }))}${row(t('tech.film'), film)}</dl>`;
+  return `<div class="tech"><h3>${t('tech.read')}</h3><dl class="kv">${read}</dl>${id.hw ? guess : `<p>${t('tech.unavailable')}</p>`}
+    <h3>${t('tech.unreadable')}</h3><dl class="kv">${row(t('tech.charge'), t('tech.charge.text'))}${row(t('field.serial'), t('field.serialNote'))}</dl>
+    <p class="before"><b>${t('tech.before')}</b> ${t('tech.before.text')}</p></div>`;
+}
+export function showTechnical(name, id, live) {
+  const d = document.createElement('dialog');
+  d.className = 'sure wide';
+  d.innerHTML = `<h2>${esc(name)} · ${t('tech.title')}</h2>${technicalHtml(id, live)}<form method="dialog" class="actions"><button class="btn primary">${t('act.dismiss')}</button></form>`;
+  document.body.append(d);
+  d.addEventListener('close', () => d.remove());
+  d.showModal(); d.scrollTop = 0;
+}
+export const batteryText = b => [b.pct != null && `${b.pct} %`, t(b.key)].filter(Boolean).join(' · ');
+const estimated = board => board ? t('tech.short', { board }) : '';
+
 export function showReport(c) {
   const id = c.identity, v = verdict(c), ev = evidenceLevel(c), na = t('common.na');
   const row = ([k]) => { const x = c.tests[k] || { status: 'na', value: '' }; return `<tr><th scope="row">${testName(k)}<div class="small">${esc(txt(x.detail))}</div></th><td class="num">${x.status === 'na' ? '' : esc(txt(x.value))}</td><td>${badge(x.status)}</td></tr>`; };
@@ -154,14 +184,7 @@ export function showReport(c) {
       <p>${esc(t('auth.do.' + ev.lvl))}</p>
       <table class="tbl">${Object.entries(c.evidence || {}).map(([k, e]) => `<tr><th scope="row">${t('ev.name.' + k)}<div class="small">${esc(t(e.textKey, e.vars || {}))}</div></th><td>${badge(e.status)}</td></tr>`).join('')}</table>
       <p class="small">${t('report.evidenceNote')}</p></section>
-    <section><h2>${t('report.identity')}</h2><dl class="kv">
-      <dt>${t('field.model')}</dt><dd>${esc(t(id.modelKey || 'ds4.model.unknown'))}</dd><dt>${t('field.usbName')}</dt><dd>${esc(id.product || na)}</dd>
-      <dt>VID:PID</dt><dd>${esc(id.vid || '')}:${esc(id.pid || '')}</dd><dt>${t('field.board')}</dt><dd>${esc(id.board || na)}</dd>
-      <dt>${t('field.hw')}</dt><dd>${esc(id.hw || na)}</dd><dt>${t('field.fw')}</dt><dd>${esc(id.fw || na)}</dd>
-      <dt>${t('field.built')}</dt><dd>${esc(((id.buildDate || '') + ' ' + (id.buildTime || '')).trim() || na)}</dd>
-      <dt>${t('field.mac')}</dt><dd>${esc(id.mac || na)}</dd><dt>${t('field.hostMac')}</dt><dd>${esc(id.hostMac || na)}</dd>
-      <dt>PCBA</dt><dd>${esc(id.pcba || na)}</dd><dt>${t('field.serial')}</dt><dd>${t('field.serialNote')}</dd>
-      ${id.noteKey ? `<dt>${t('field.note')}</dt><dd>${t(id.noteKey)}</dd>` : ''}</dl></section>
+    <section><h2>${t('tech.title')}</h2>${technicalHtml(id)}</section>
     <section><h2>${t('report.manual')}</h2><ul class="list">${t('report.manualList').split('|').map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>
 `;
   $('#rNext').onclick = () => ctx.hooks.start();
@@ -190,7 +213,7 @@ export function showCompare() {
   $('#panel').innerHTML = `<h2>${t('compare.title')}</h2><div class="scroll"><table class="tbl cmp">
     <tr><th></th>${done.map(c => `<th scope="col">${esc(c.label)}<button class="link noprint" data-del="${esc(c.date)}">${t('act.delete')}</button></th>`).join('')}</tr>
     <tr><th scope="row">${t('compare.state')}</th>${done.map(c => `<td>${badge(c.cls, t('verdict.' + c.cls))}</td>`).join('')}</tr>
-    <tr><th scope="row">${t('field.model')}</th>${done.map(c => `<td>${esc(t(c.identity.modelKey || 'ds4.model.unknown'))} ${esc(c.identity.board || '')}</td>`).join('')}</tr>
+    <tr><th scope="row">${t('field.model')}</th>${done.map(c => `<td>${esc(t(c.identity.modelKey || 'ds4.model.unknown'))} ${esc(estimated(c.identity.board))}</td>`).join('')}</tr>
     <tr><th scope="row">${t('report.evidence')}</th>${done.map(c => { const e = evidenceLevel(c); return `<td>${badge(e.cls, t('auth.' + e.lvl))}</td>`; }).join('')}</tr>
     ${keys.map(k => `<tr><th scope="row">${testName(k)}</th>${done.map(c => { const x = c.tests[k] || { status: 'na', value: '' }; return `<td class="num">${badge(x.status, '')} ${esc(txt(x.value))}</td>`; }).join('')}</tr>`).join('')}
   </table></div>
@@ -251,7 +274,7 @@ export function reportText(c) {
   const untested = TESTS.filter(([k]) => (c.tests[k]?.status || 'na') === 'na').map(([k]) => testName(k));
   const line = ([k]) => { const x = c.tests[k]; return x && x.status !== 'na' && `- ${testName(k)}: ${[t('st.' + x.status), txt(x.value), ['warn', 'fail'].includes(x.status) && `${txt(x.detail)} ${fixText(k)}`].filter(Boolean).join(' · ')}`; };
   return [`${c.label}: ${t('verdict.' + v.cls)}`, v.why, t('verdict.do.' + v.cls), '',
-    [t(id.modelKey || 'ds4.model.unknown'), id.board, id.fw && `${t('field.fw')} ${id.fw}`, fmtDate(c.date)].filter(Boolean).join(' · '), '',
+    [t(id.modelKey || 'ds4.model.unknown'), id.hw && `${t('field.hw')} ${id.hw}`, estimated(id.board), id.fw && `${t('field.fw')} ${id.fw}`, fmtDate(c.date)].filter(Boolean).join(' · '), '',
     t('report.components'), ...TESTS.map(line).filter(Boolean), untested.length ? `- ${t('st.na')}: ${untested.join(', ')}` : null, '',
     `${t('report.evidence')}: ${t('auth.' + ev.lvl)}`, ...Object.entries(c.evidence || {}).map(([k, e]) => `- ${t('ev.name.' + k)}: ${t('st.' + e.status)}`), t('report.evidenceNote').split('. ')[0] + '.', '',
     $('link[rel=canonical]')?.href].filter(x => x != null).join('\n') + '\n';

@@ -395,3 +395,10 @@ body[data-view=run] { --max: 2800px; }
 }
 @media (max-width: 480px) { .star { display: none; } }
 @media (max-width: 600px) { .run .hint { display: none; } }
+
+/* ---- Technical details ---- */
+.tech h3 { font-size: var(--t-base); margin: 24px 0 8px; } .tech > h3:first-child { margin-top: 0; } .tech .kv { margin: 0; } .tech .small { margin-top: 4px; } .tech .before { margin-top: 24px; }
+.sure.wide { width: min(640px, calc(100vw - 40px)); max-height: calc(100svh - 40px); overflow-y: auto; } .sure.wide p { font-size: var(--t-base); }
+.tline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; } .tline .link { padding: 0; }
+@media (max-width: 600px) { .tech .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; } .tech .kv dd { margin-bottom: 10px; } }
+@media (min-width: 601px) { .tech .kv { grid-template-columns: 13rem minmax(0, 1fr); } }
