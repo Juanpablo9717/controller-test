@@ -479,5 +479,19 @@
   "tech.charge.text": "The charging board can't identify itself over USB. Its number doesn't always match the JDM, so none is suggested.",
   "tech.before": "Before buying parts:",
   "tech.before.text": "open the controller and read the code printed on each board, JDM on the main one and JDS on the charging one. A used controller may have replaced parts that these data don't show.",
-  "tech.unavailable": "This controller or connection gave no hardware data. Try again with a USB cable."
+  "tech.unavailable": "This controller or connection gave no hardware data. Try again with a USB cable.",
+  "ev.name.mac": "MAC address format",
+  "ev.mac.ok": "A normal device address.",
+  "ev.mac.sus": "A group address, which no manufacturer assigns to a device. Several documented copies have one.",
+  "ev.name.macs": "Two address reads match",
+  "ev.macs.ok": "Both reports give the same address.",
+  "ev.macs.differ": "The two reports differ. Seen on one documented copy, but there is too little data to judge.",
+  "ev.board.mixed": "Hardware version {hw} and firmware {fw} belong to different boards. Possible copy or altered controller.",
+  "tech.sure.cross": "Hardware version, firmware and MAC address agree with each other. It is the best estimate USB can give, not proof: a good copy could imitate all three.",
+  "tech.sure.conflict": "Something doesn't add up: the firmware or the MAC address isn't what this board normally has. Possible copy or altered controller; don't rely on this estimate.",
+  "tech.sure.fw": "Weak: only the firmware family points to it.",
+  "tech.board.fromFw": "Hardware version {hw} isn't in the known list; estimated from firmware {fw}.",
+  "tech.film.conflict": "No suggestion: the controller's data don't add up.",
+  "tech.ribbon": "Quick check with the back cover lifted:",
+  "tech.ribbon.text": "the ribbon cable that joins both halves sits toward L2 on 040 boards and toward R2 on 050 and 055, which is enough to choose the film. Remove four screws, lift the cover slowly and don't pull the cable."
 }

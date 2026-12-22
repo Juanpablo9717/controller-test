@@ -35,14 +35,28 @@ const BOARDS = [
 // Boards that take the same conductive film, according to parts sellers (no engineering source exists).
 const FILMS = [['JDM-001', 'JDM-011', 'JDM-020'], ['JDM-030'], ['JDM-040'], ['JDM-050', 'JDM-055']];
 
-// hw: "0100:B404" as read. Returns null for an unknown version, else { board, sure, also, film }.
+const macAt = (b, o) => [5, 4, 3, 2, 1, 0].map(i => hex(b.getUint8(o + i))).join(':'); // stored last byte first
+
+// Firmware minor versions seen on each second-generation board (high byte). No genuine mix of hardware and firmware
+// families was found in public dumps, so a mix points to a copy or an altered controller.
+const FW_BOARD = { 0x70: 'JDM-040', 0x90: 'JDM-050', 0xA0: 'JDM-055' };
+const minorHigh = v => parseInt(String(v || '').split(':')[1], 16) >> 8;
+// Bit 0 of the first octet marks a group address. No manufacturer assigns one to a device; several copies have it.
+const macValid = mac => /[1-9A-F]/.test(mac || '') ? !(parseInt(mac.slice(0, 2), 16) & 1) : null; // all zeros: erased, says nothing
+
+// id: { hw: "0100:B404", fw: "0001:A00A", mac } as read; fw and mac may be missing. Returns null when nothing is known, else
+// { board, sure: 'cross'|'high'|'medium'|'low'|'conflict', also, film, fwBoard }.
 // film is null when the candidates take different films or the estimate is weak: no part is suggested then.
-function boardEstimate(hw) {
-  const hit = BOARDS.find(([test]) => test(parseInt(String(hw || '').split(':')[1], 16) >> 8));
-  if (!hit) return null;
-  const [, board, sure, also = []] = hit;
+function boardEstimate({ hw, fw, mac } = {}) {
+  const hit = BOARDS.find(([test]) => test(minorHigh(hw))), fwBoard = FW_BOARD[minorHigh(fw)] || null, valid = macValid(mac);
+  if (!hit) return hw && fwBoard ? { board: fwBoard, sure: 'low', also: [], film: null, fwBoard, fromFw: true } : null;
+  let [, board, sure, also = []] = hit;
+  const v2 = Object.values(FW_BOARD).includes(board);
+  if (valid === false || (v2 && fwBoard && fwBoard !== board)) { sure = 'conflict'; also = []; }
+  // Every reported exception to the table had an impossible address, so it no longer applies once all three agree.
+  else if (v2 && sure !== 'low' && fwBoard === board && valid) { sure = 'cross'; also = []; }
   const film = FILMS.find(f => f.includes(board));
-  return { board, sure, also, film: sure !== 'low' && also.every(x => film.includes(x)) ? film : null };
+  return { board, sure, also, film: !['low', 'conflict'].includes(sure) && also.every(x => film.includes(x)) ? film : null, fwBoard };
 }
 
 function parseCommon(d, c, full, cal) {
@@ -139,27 +153,34 @@ export default {
       f.hw = `${hex(hwMaj, 4)}:${hex(hwMin, 4)}`;
       f.fw = `${hex(a3.getUint32(0x24, true), 4)}:${hex(a3.getUint16(0x28, true), 4)}`;
       f.series = hex(a3.getUint16(0x2A, true), 4);
-      const est = boardEstimate(f.hw);
+      if (transport === 'usb') {
+        const p12 = featureBody(await hid.getFeature(0x12), 0x12, 15);
+        if (p12) {
+          f.mac = macAt(p12, 0); f.hostMac = macAt(p12, 9);
+        }
+      }
+      if (macValid(f.mac) !== null) ev.mac = macValid(f.mac) ? { status: 'ok', textKey: 'ev.mac.ok' } : { status: 'sus', textKey: 'ev.mac.sus' };
+      const est = boardEstimate(f);
       f.board = est?.board || null;
       ev.fw = { status: 'ok', textKey: 'ev.fw.ok' };
       const dateOk = /^[A-Z][a-z]{2} +\d{1,2} +\d{4}$/.test(f.buildDate) && /^\d{2}:\d{2}:\d{2}$/.test(f.buildTime);
       ev.date = { status: dateOk ? 'ok' : 'sus', textKey: dateOk ? 'ev.date.ok' : 'ev.date.sus', vars: { date: `${f.buildDate} ${f.buildTime}` } };
       // A version that sources disagree on is neither proof nor suspicion.
-      ev.board = { status: !est ? 'sus' : est.sure === 'low' ? 'na' : 'ok', textKey: !est ? 'ev.board.sus' : est.sure === 'low' ? 'ev.board.weak' : 'ev.board.ok', vars: { board: f.board || '', hw: f.hw } };
-      if (est && est.sure !== 'low' && device.productId !== PID.DONGLE) {
+      const how = !est ? 'sus' : est.sure === 'low' ? 'weak' : est.sure === 'conflict' && est.fwBoard && est.fwBoard !== est.board ? 'mixed' : 'ok';
+      ev.board = { status: { sus: 'sus', weak: 'na', mixed: 'sus', ok: 'ok' }[how], textKey: 'ev.board.' + how, vars: { board: f.board || '', hw: f.hw, fw: f.fw } };
+      if (est && !['low', 'conflict'].includes(est.sure) && device.productId !== PID.DONGLE) {
         const coherent = V1_BOARDS.includes(f.board) === (device.productId === PID.V1);
         ev.boardpid = { status: coherent ? 'ok' : 'sus', textKey: coherent ? 'ev.boardpid.ok' : 'ev.boardpid.sus', vars: { board: f.board, v: device.productId === PID.V1 ? 'V1' : 'V2' } };
-      }
-      if (transport === 'usb') {
-        const p12 = featureBody(await hid.getFeature(0x12), 0x12, 15);
-        if (p12) {
-          const mac = o => [5, 4, 3, 2, 1, 0].map(i => hex(p12.getUint8(o + i))).join(':');
-          f.mac = mac(0); f.hostMac = mac(9);
-        }
       }
       if (!hid.timedOut) {
         const r81 = await hid.getFeature(0x81);
         ev.r81 = r81.data ? { status: 'ok', textKey: 'ev.r81.ok' } : r81.error === 'timeout' || r81.error === 'failed' ? { status: 'bad', textKey: 'ev.r81.bad' } : { status: 'na', textKey: 'ev.na' };
+        // On a genuine unit 0x81 repeats the address in 0x12. Only one of each kind is documented, so a mismatch is a note, not suspicion.
+        const own = featureBody(r81, 0x81, 6);
+        if (own && f.mac) {
+          const same = macAt(own, 0) === f.mac;
+          ev.macs = { status: same ? 'ok' : 'na', textKey: same ? 'ev.macs.ok' : 'ev.macs.differ' };
+        }
         const r86 = featureBody(await hid.getFeature(0x86), 0x86, 1);
         if (r86) f.pcba = [...new Uint8Array(r86.buffer, r86.byteOffset, r86.byteLength)].map(b => hex(b)).join('');
       }
@@ -207,8 +228,11 @@ export default {
     const { state: s } = this.parse({ reportId: 1, data: d }, null, null);
     const p = id => !!BUTTONS.find(b => b.id === id).test(s);
     console.assert(s.lx === 128 && p('cross') && p('down') && p('l1') && p('l3') && s.cable && s.batRaw === 10 && !s.touches.length, 'ds4.parse');
-    const est = m => boardEstimate(`0100:${m}`);
-    console.assert(est('5400').board === 'JDM-030' && est('0100') === null && boardEstimate(undefined) === null, 'ds4.board');
+    const est = (m, fw, mac) => boardEstimate({ hw: `0100:${m}`, fw: fw && `0001:${fw}`, mac });
+    const good = 'A0:5A:5F:3F:E3:14', copy = '41:42:D0:CA:F1:B5';
+    console.assert(est('5400').board === 'JDM-030' && est('0100') === null && boardEstimate({}) === null, 'ds4.board');
     console.assert(est('6414').film === null && est('B404').film.length === 2 && est('8301').film === null, 'ds4.film');
+    console.assert(est('641C', '7009', good).film?.[0] === 'JDM-040' && est('B40C', 'A00A', good).sure === 'cross', 'ds4.cross');
+    console.assert(est('6414', '7007', copy).sure === 'conflict' && est('6414', 'A00A', good).film === null && est('FF08', 'A00A').fromFw, 'ds4.conflict');
   },
 };

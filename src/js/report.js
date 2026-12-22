@@ -122,7 +122,7 @@ const failAnchors = c => [
 // What the controller says about itself, kept apart from what is only estimated and from what USB can't tell.
 // live: values that change, shown where no report row has them.
 export function technicalHtml(id, live = []) {
-  const row = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : '', est = ctx.device.boardEstimate(id.hw), or = a => a.join(' / ');
+  const row = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : '', est = ctx.device.boardEstimate(id), or = a => a.join(' / ');
   const read = [
     [t('field.model'), esc(t(id.modelKey || 'ds4.model.unknown'))], [t('field.usbName'), esc(id.product)], ['VID:PID', id.vid && `${esc(id.vid)}:${esc(id.pid)}`],
     [t('field.connection'), id.transport && t('transport.' + id.transport)], ...live,
@@ -130,13 +130,13 @@ export function technicalHtml(id, live = []) {
     [t('field.built'), esc(((id.buildDate || '') + ' ' + (id.buildTime || '')).trim())], ['PCBA', esc(id.pcba)],
     [t('field.mac'), esc(id.mac)], [t('field.hostMac'), esc(id.hostMac)], [t('field.note'), id.noteKey && t(id.noteKey)],
   ].map(([k, v]) => row(k, v)).join('');
-  const film = !est ? '' : est.film ? `<b>${or(est.film)}</b><div class="small">${t('tech.film.note')}</div>` : t(est.also.length ? 'tech.film.split' : 'tech.film.weak', { board: est.board, also: or(est.also) });
+  const film = !est ? '' : est.film ? `<b>${or(est.film)}</b><div class="small">${t('tech.film.note')}</div>` : t(est.sure === 'conflict' ? 'tech.film.conflict' : est.also.length ? 'tech.film.split' : 'tech.film.weak', { board: est.board, also: or(est.also) });
   const guess = !id.hw ? '' : `<h3>${t('tech.estimated')}</h3><dl class="kv">${row(t('field.board'), est
-    ? `<b>${est.board}</b><div class="small">${t('tech.board.from', { hw: esc(id.hw) })} ${t('tech.sure.' + est.sure)}${est.also.length ? ' ' + t('tech.board.also', { also: or(est.also) }) : ''}</div>`
+    ? `<b>${est.board}</b><div class="small">${est.fromFw ? t('tech.board.fromFw', { hw: esc(id.hw), fw: esc(id.fw) }) : t('tech.board.from', { hw: esc(id.hw) })} ${t(est.fromFw ? 'tech.sure.fw' : 'tech.sure.' + est.sure)}${est.also.length ? ' ' + t('tech.board.also', { also: or(est.also) }) : ''}</div>`
     : t('tech.board.none', { hw: esc(id.hw) }))}${row(t('tech.film'), film)}</dl>`;
   return `<div class="tech"><h3>${t('tech.read')}</h3><dl class="kv">${read}</dl>${id.hw ? guess : `<p>${t('tech.unavailable')}</p>`}
     <h3>${t('tech.unreadable')}</h3><dl class="kv">${row(t('tech.charge'), t('tech.charge.text'))}${row(t('field.serial'), t('field.serialNote'))}</dl>
-    <p class="before"><b>${t('tech.before')}</b> ${t('tech.before.text')}</p></div>`;
+    <p class="before"><b>${t('tech.before')}</b> ${t('tech.before.text')}</p>${id.pid === '09CC' ? `<p><b>${t('tech.ribbon')}</b> ${t('tech.ribbon.text')}</p>` : ''}</div>`;
 }
 export function showTechnical(name, id, live) {
   const d = document.createElement('dialog');

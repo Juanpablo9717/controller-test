@@ -479,5 +479,19 @@
   "tech.charge.text": "La placa de carga no puede identificarse por USB. Su número no siempre coincide con la JDM, así que no se sugiere ninguna.",
   "tech.before": "Antes de comprar repuestos:",
   "tech.before.text": "abre el control y lee el código impreso en cada placa, JDM en la principal y JDS en la de carga. Un control usado puede tener piezas cambiadas que estos datos no muestran.",
-  "tech.unavailable": "Este control o esta conexión no dio datos de hardware. Intenta de nuevo con un cable USB."
+  "tech.unavailable": "Este control o esta conexión no dio datos de hardware. Intenta de nuevo con un cable USB.",
+  "ev.name.mac": "Formato de la dirección MAC",
+  "ev.mac.ok": "Una dirección de dispositivo normal.",
+  "ev.mac.sus": "Es una dirección de grupo, que ningún fabricante asigna a un dispositivo. Varias copias documentadas tienen una.",
+  "ev.name.macs": "Las dos lecturas de la dirección coinciden",
+  "ev.macs.ok": "Los dos reportes dan la misma dirección.",
+  "ev.macs.differ": "Los dos reportes no coinciden. Se vio en una copia documentada, pero hay muy pocos datos para concluir algo.",
+  "ev.board.mixed": "La versión de hardware {hw} y el firmware {fw} corresponden a placas distintas. Posible copia o control alterado.",
+  "tech.sure.cross": "La versión de hardware, el firmware y la dirección MAC coinciden entre sí. Es la mejor estimación posible por USB, no una prueba: una buena copia podría imitar los tres.",
+  "tech.sure.conflict": "Algo no cuadra: el firmware o la dirección MAC no son los normales para esta placa. Posible copia o control alterado; no te bases en esta estimación.",
+  "tech.sure.fw": "Débil: solo la familia del firmware apunta a ella.",
+  "tech.board.fromFw": "La versión de hardware {hw} no está en la lista conocida; se estima a partir del firmware {fw}.",
+  "tech.film.conflict": "Sin sugerencia: los datos del control no cuadran.",
+  "tech.ribbon": "Revisión rápida levantando la tapa trasera:",
+  "tech.ribbon.text": "el cable plano que une las dos mitades queda hacia L2 en las placas 040 y hacia R2 en las 050 y 055, y eso basta para elegir la membrana. Quita cuatro tornillos, levanta la tapa despacio y no tires del cable."
 }
